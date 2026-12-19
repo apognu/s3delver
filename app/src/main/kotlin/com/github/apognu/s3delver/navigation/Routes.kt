@@ -20,3 +20,6 @@ data class Browser(
 
 @Serializable
 data object Transfers : NavKey
+
+@Serializable
+data object Settings : NavKey

@@ -399,7 +399,7 @@ private fun CustomExpiryDialog(initial: Duration, onConfirm: (Duration) -> Unit,
 }
 
 @Composable
-private fun expiryLabel(duration: Duration): String {
+internal fun expiryLabel(duration: Duration): String {
   val (amount, unit) = duration.toExpiryParts()
 
   val plural = when (unit) {
@@ -447,6 +447,7 @@ private fun ShareLinkPreview() {
           path = "warehouse/cover.png",
           existing = true,
           method = PresignMethod.Get,
+          expiry = ExpiryPreset.Hour.duration,
           url = "https://s3.example.com/photos/warehouse/cover.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=3600",
           expiresAt = 1_766_000_000_000,
         ),

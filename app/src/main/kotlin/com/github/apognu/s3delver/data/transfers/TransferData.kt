@@ -5,14 +5,11 @@ import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.workDataOf
 import com.github.apognu.s3delver.data.s3.S3Failure
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.serialization.json.Json
 import kotlin.coroutines.cancellation.CancellationException
 
 const val TRANSFER_TAG = "transfer"
 internal const val LOG_TAG = "Transfers"
-
-internal val transferPermits = Semaphore(2)
 
 object TransferData {
   const val TRANSFERRED = "transferred"

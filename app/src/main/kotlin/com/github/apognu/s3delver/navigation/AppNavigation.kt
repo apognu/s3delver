@@ -25,6 +25,7 @@ import com.github.apognu.s3delver.data.s3.ObjectPath
 import com.github.apognu.s3delver.feature.browser.BrowserScreen
 import com.github.apognu.s3delver.feature.buckets.editor.BucketEditorScreen
 import com.github.apognu.s3delver.feature.buckets.list.BucketListScreen
+import com.github.apognu.s3delver.feature.settings.SettingsScreen
 import com.github.apognu.s3delver.feature.transfers.TransfersScreen
 import com.github.apognu.s3delver.ui.LocalSharedTransitionScope
 
@@ -60,6 +61,7 @@ fun AppNavigation(showTransfers: Boolean, onTransfersShown: () -> Unit) {
               onEditBucket = { backStack.add(BucketEditor(bucketId = it.id)) },
               onDuplicateBucket = { backStack.add(BucketEditor(bucketId = it.id, duplicate = true)) },
               onOpenTransfers = { backStack.openTransfers() },
+              onOpenSettings = { backStack.add(Settings) },
             )
           }
 
@@ -87,6 +89,10 @@ fun AppNavigation(showTransfers: Boolean, onTransfersShown: () -> Unit) {
                 backStack.openFolder(bucketId, path)
               },
             )
+          }
+
+          entry<Settings> {
+            SettingsScreen(onBack = { backStack.removeLastOrNull() })
           }
         },
       )

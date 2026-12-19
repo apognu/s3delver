@@ -17,7 +17,6 @@ import com.github.apognu.s3delver.data.s3.S3FailureException
 import com.github.apognu.s3delver.data.s3.toS3Failure
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import kotlinx.coroutines.sync.withPermit
 import kotlin.coroutines.cancellation.CancellationException
 
 @HiltWorker
@@ -29,6 +28,7 @@ class UploadWorker @AssistedInject constructor(
   private val uploader: ObjectUploader,
   private val files: LocalFiles,
   private val notifications: TransferNotifications,
+  private val slots: TransferSlots,
 ) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
     val transfer = dao.get(id.toString()) ?: return Result.failure()
@@ -38,7 +38,7 @@ class UploadWorker @AssistedInject constructor(
     try {
       promote(notifications.waiting(id, name, TransferDirection.Upload))
 
-      transferPermits.withPermit {
+      slots.withSlot {
         val bucket = buckets.get(transfer.bucketId) ?: throw S3FailureException(S3Failure.BucketNotFound)
 
         setProgress(TransferData.progress(0))

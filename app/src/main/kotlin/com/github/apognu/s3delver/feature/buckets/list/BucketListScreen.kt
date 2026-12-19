@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -74,6 +75,7 @@ fun BucketListScreen(
   onEditBucket: (Bucket) -> Unit,
   onDuplicateBucket: (Bucket) -> Unit,
   onOpenTransfers: () -> Unit,
+  onOpenSettings: () -> Unit,
   viewModel: BucketListViewModel = hiltViewModel(),
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -85,6 +87,7 @@ fun BucketListScreen(
     onEditBucket = onEditBucket,
     onDuplicateBucket = onDuplicateBucket,
     onOpenTransfers = onOpenTransfers,
+    onOpenSettings = onOpenSettings,
     onDeleteBucket = viewModel::delete,
   )
 }
@@ -98,6 +101,7 @@ private fun BucketListContent(
   onEditBucket: (Bucket) -> Unit,
   onDuplicateBucket: (Bucket) -> Unit,
   onOpenTransfers: () -> Unit,
+  onOpenSettings: () -> Unit,
   onDeleteBucket: (Bucket) -> Unit,
 ) {
   val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -113,6 +117,10 @@ private fun BucketListContent(
         actions = {
           IconButton(onClick = onOpenTransfers) {
             Icon(Icons.Rounded.SwapVert, contentDescription = stringResource(R.string.buckets_transfers))
+          }
+
+          IconButton(onClick = onOpenSettings) {
+            Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings_title))
           }
         },
         scrollBehavior = scrollBehavior,
@@ -334,6 +342,7 @@ private fun BucketListEmptyPreview() {
       onEditBucket = {},
       onDuplicateBucket = {},
       onOpenTransfers = {},
+      onOpenSettings = {},
       onDeleteBucket = {},
     )
   }
@@ -360,6 +369,7 @@ private fun BucketListPreview() {
       onEditBucket = {},
       onDuplicateBucket = {},
       onOpenTransfers = {},
+      onOpenSettings = {},
       onDeleteBucket = {},
     )
   }

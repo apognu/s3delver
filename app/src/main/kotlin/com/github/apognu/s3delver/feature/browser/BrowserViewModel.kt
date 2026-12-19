@@ -8,12 +8,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.apognu.s3delver.data.buckets.Bucket
 import com.github.apognu.s3delver.data.buckets.BucketRepository
+import com.github.apognu.s3delver.data.prefs.AppSettings
 import com.github.apognu.s3delver.data.prefs.BrowserPreferences
 import com.github.apognu.s3delver.data.s3.ObjectBrowser
 import com.github.apognu.s3delver.data.db.TransferDirection
 import com.github.apognu.s3delver.data.s3.ObjectDetails
 import com.github.apognu.s3delver.data.s3.ObjectDownloader
-import com.github.apognu.s3delver.data.s3.ExpiryPreset
 import com.github.apognu.s3delver.data.s3.ObjectPath
 import com.github.apognu.s3delver.data.s3.ObjectOperations
 import com.github.apognu.s3delver.data.s3.ObjectPresigner
@@ -131,7 +131,7 @@ data class ShareLinkState(
   val path: String,
   val existing: Boolean,
   val method: PresignMethod,
-  val expiry: Duration = ExpiryPreset.Hour.duration,
+  val expiry: Duration,
   val url: String? = null,
   val expiresAt: Long? = null,
   val error: S3Failure? = null,
@@ -182,6 +182,11 @@ private data class Interaction(
   val shareLink: ShareLinkState? = null,
 )
 
+private data class Display(
+  val sort: SortOrder,
+  val showHidden: Boolean,
+)
+
 @HiltViewModel(assistedFactory = BrowserViewModel.Factory::class)
 class BrowserViewModel @AssistedInject constructor(
   @Assisted private val route: Browser,
@@ -189,6 +194,7 @@ class BrowserViewModel @AssistedInject constructor(
   private val browser: ObjectBrowser,
   private val operations: ObjectOperations,
   private val preferences: BrowserPreferences,
+  private val settings: AppSettings,
   private val transfers: TransferRepository,
   private val downloader: ObjectDownloader,
   private val files: LocalFiles,
@@ -213,20 +219,24 @@ class BrowserViewModel @AssistedInject constructor(
 
   val searchQuery = TextFieldState()
 
+  private val display = combine(preferences.sort, settings.settings.map { it.showHidden }, ::Display)
+
   val state: StateFlow<BrowserState> = combine(
     listing,
-    preferences.sort,
+    display,
     search,
     details,
     interaction,
-  ) { listing, sort, search, details, interaction ->
+  ) { listing, (sort, showHidden), search, details, interaction ->
     val entries = sortEntries(listing.folders, listing.files, sort)
+      .filter { showHidden || !ObjectPath.hidden(it.path, route.path) }
+
     val paths = entries.mapTo(HashSet()) { it.path }
 
-    val search = if (search.active && !search.recursive) {
-      search.copy(results = entries.filter { it.name.contains(search.query, ignoreCase = true) })
-    } else {
-      search
+    val search = when {
+      search.active && !search.recursive -> search.copy(results = entries.filter { it.name.contains(search.query, ignoreCase = true) })
+      showHidden -> search
+      else -> search.copy(results = search.results.filterNot { ObjectPath.hidden(it.path, route.path) })
     }
 
     BrowserState(
@@ -403,10 +413,14 @@ class BrowserViewModel @AssistedInject constructor(
 
   override fun openShareLink(file: S3File) {
     closeDetails()
-    presign(ShareLinkState(path = file.path, existing = true, method = PresignMethod.Get))
+    presign(ShareLinkState(path = file.path, existing = true, method = PresignMethod.Get, expiry = defaultExpiry))
   }
 
-  override fun createUploadLink(name: String) = presign(ShareLinkState(path = route.path + name, existing = false, method = PresignMethod.Put))
+  override fun createUploadLink(name: String) =
+    presign(ShareLinkState(path = route.path + name, existing = false, method = PresignMethod.Put, expiry = defaultExpiry))
+
+  private val defaultExpiry: Duration
+    get() = settings.settings.value.defaultExpiry.duration
 
   override fun setShareMethod(method: PresignMethod) {
     interaction.value.shareLink?.let { presign(it.copy(method = method)) }

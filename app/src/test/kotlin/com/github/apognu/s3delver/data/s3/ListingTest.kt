@@ -1,6 +1,8 @@
 package com.github.apognu.s3delver.data.s3
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ListingTest {
@@ -16,6 +18,15 @@ class ListingTest {
     assertEquals("jpg", ObjectPath.extension("a/Cat.JPG"))
     assertEquals("gz", ObjectPath.extension("archive.tar.gz"))
     assertEquals("", ObjectPath.extension("Makefile"))
+  }
+
+  @Test
+  fun `hidden paths have a dotted segment below the base`() {
+    assertTrue(ObjectPath.hidden(".env"))
+    assertTrue(ObjectPath.hidden("a/.git/"))
+    assertTrue(ObjectPath.hidden("a/.git/config", base = "a/"))
+    assertFalse(ObjectPath.hidden(".git/config", base = ".git/"))
+    assertFalse(ObjectPath.hidden("a/file.txt"))
   }
 
   @Test

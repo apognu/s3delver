@@ -32,6 +32,9 @@ object ObjectPath {
 
   fun ancestors(path: String): List<String> =
     listOf("") + path.indices.filter { path[it] == '/' }.map { path.substring(0, it + 1) }
+
+  fun hidden(path: String, base: String = ""): Boolean =
+    path.removePrefix(base).split('/').any { it.startsWith('.') }
 }
 
 enum class SortField { Name, Size, Modified }

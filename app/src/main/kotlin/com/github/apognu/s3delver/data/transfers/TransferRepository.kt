@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import com.github.apognu.s3delver.data.db.TransferDao
 import com.github.apognu.s3delver.data.db.TransferDirection
 import com.github.apognu.s3delver.data.db.TransferEntity
+import com.github.apognu.s3delver.data.prefs.AppSettings
 import com.github.apognu.s3delver.data.s3.S3File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +35,7 @@ class TransferRepository @Inject constructor(
   private val dao: TransferDao,
   private val workManager: WorkManager,
   private val files: LocalFiles,
+  private val settings: AppSettings,
 ) {
   suspend fun upload(bucketId: Long, folder: String, uris: List<Uri>) {
     uris.forEach { uri ->
@@ -120,8 +122,10 @@ class TransferRepository @Inject constructor(
       TransferDirection.Download -> DownloadWorker::class
     }
 
+    val network = if (settings.settings.value.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
+
     val request = OneTimeWorkRequest.Builder(worker.java)
-      .setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED))
+      .setConstraints(Constraints(requiredNetworkType = network))
       .addTag(TRANSFER_TAG)
       .build()
 

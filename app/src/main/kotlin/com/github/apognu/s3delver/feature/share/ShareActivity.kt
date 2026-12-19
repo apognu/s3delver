@@ -13,11 +13,15 @@ import androidx.compose.runtime.getValue
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.apognu.s3delver.R
+import com.github.apognu.s3delver.data.prefs.AppSettings
 import com.github.apognu.s3delver.ui.theme.S3DelverTheme
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class ShareActivity : ComponentActivity() {
+  @Inject lateinit var appSettings: AppSettings
+
   private val viewModel: ShareViewModel by viewModels()
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,6 +36,7 @@ class ShareActivity : ComponentActivity() {
     }
 
     setContent {
+      val settings by appSettings.settings.collectAsStateWithLifecycle()
       val state by viewModel.state.collectAsStateWithLifecycle()
 
       LaunchedEffect(state.done) {
@@ -44,7 +49,7 @@ class ShareActivity : ComponentActivity() {
         }
       }
 
-      S3DelverTheme {
+      S3DelverTheme(dynamicColor = settings.dynamicColor, pureBlack = settings.pureBlack) {
         ShareScreen(uris = uris, viewModel = viewModel, onClose = ::finish)
       }
     }
