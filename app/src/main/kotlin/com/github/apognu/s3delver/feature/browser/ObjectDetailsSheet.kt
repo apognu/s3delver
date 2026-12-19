@@ -22,8 +22,6 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
@@ -44,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import com.github.apognu.s3delver.R
 import com.github.apognu.s3delver.data.s3.ObjectDetails
 import com.github.apognu.s3delver.data.s3.ObjectPath
+import com.github.apognu.s3delver.ui.DenseButton
+import com.github.apognu.s3delver.ui.DenseButtonStyle
 import com.github.apognu.s3delver.ui.fileIcon
 import com.github.apognu.s3delver.ui.text
 import kotlinx.coroutines.launch
@@ -214,30 +214,34 @@ private fun Header(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Button(onClick = onOpenWith) {
-        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null)
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.details_open_with))
-      }
+      DenseButton(
+        text = stringResource(R.string.details_open_with),
+        onClick = onOpenWith,
+        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+        style = DenseButtonStyle.Filled,
+      )
 
-      FilledTonalButton(onClick = onDownload) {
-        Icon(Icons.Rounded.Download, contentDescription = null)
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.details_download))
-      }
+      DenseButton(
+        text = stringResource(R.string.details_download),
+        onClick = onDownload,
+        icon = Icons.Rounded.Download,
+        style = DenseButtonStyle.Tonal,
+      )
 
-      FilledTonalButton(onClick = onShareLink) {
-        Icon(Icons.Rounded.Link, contentDescription = null)
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.details_share_link))
-      }
+      DenseButton(
+        text = stringResource(R.string.details_share_link),
+        onClick = onShareLink,
+        icon = Icons.Rounded.Link,
+        style = DenseButtonStyle.Tonal,
+      )
 
       if (showInFolder != null) {
-        FilledTonalButton(onClick = showInFolder) {
-          Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-          Spacer(Modifier.width(8.dp))
-          Text(stringResource(R.string.details_show_in_folder))
-        }
+        DenseButton(
+          text = stringResource(R.string.details_show_in_folder),
+          onClick = showInFolder,
+          icon = Icons.Rounded.FolderOpen,
+          style = DenseButtonStyle.Tonal,
+        )
       }
     }
   }

@@ -3,3 +3,21 @@ android-sdk = "24.0"
 "aqua:Genymobile/scrcpy" = "latest"
 gradle = "9.9.4"
 java = "temurin-21"
+
+[tasks.install-release]
+description = "Build the release APK, sign it with the debug key and install it (set ANDROID_SERIAL to pick a device)"
+run = '''
+set -eu
+
+build_tools="$ANDROID_HOME/build-tools/37.0.0"
+apk_dir="app/build/outputs/apk/release"
+
+./gradlew assembleRelease
+
+"$build_tools/zipalign" -f 4 "$apk_dir/app-release-unsigned.apk" "$apk_dir/app-release-aligned.apk"
+"$build_tools/apksigner" sign \
+  --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android \
+  --out "$apk_dir/app-release.apk" "$apk_dir/app-release-aligned.apk"
+
+"$ANDROID_HOME/platform-tools/adb" install -r "$apk_dir/app-release.apk"
+'''

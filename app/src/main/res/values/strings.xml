@@ -266,6 +266,4 @@
     <string name="share_link_share">Share</string>
     <string name="share_link_share_title">Share link to “%1$s”</string>
     <string name="share_link_qr">QR code</string>
-    <string name="share_link_download_warning">Anyone with this link can download this file until it expires.</string>
-    <string name="share_link_upload_warning">Anyone with this link can upload a file to this location until it expires, replacing any existing file. Uploads use an HTTP PUT request.</string>
 </resources>

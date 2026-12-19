@@ -22,8 +22,6 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -60,6 +58,7 @@ import com.github.apognu.s3delver.data.s3.S3Folder
 import com.github.apognu.s3delver.feature.browser.Breadcrumbs
 import com.github.apognu.s3delver.feature.browser.FolderItem
 import com.github.apognu.s3delver.feature.browser.Placeholder
+import com.github.apognu.s3delver.ui.DenseButton
 import com.github.apognu.s3delver.ui.text
 import com.github.apognu.s3delver.ui.theme.S3DelverTheme
 
@@ -248,23 +247,17 @@ private fun UploadBar(preparing: Boolean, enabled: Boolean, onUpload: () -> Unit
     Column {
       HorizontalDivider()
 
-      Button(
+      DenseButton(
+        text = stringResource(R.string.share_upload_here),
         onClick = onUpload,
+        icon = Icons.Rounded.Upload,
         enabled = enabled && !preparing,
-        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+        loading = preparing,
         modifier = Modifier
           .fillMaxWidth()
           .navigationBarsPadding()
           .padding(16.dp),
-      ) {
-        if (preparing) {
-          CircularProgressIndicator(Modifier.size(ButtonDefaults.IconSize), strokeWidth = 2.dp)
-        } else {
-          Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-        }
-
-        Text(stringResource(R.string.share_upload_here), modifier = Modifier.padding(start = ButtonDefaults.IconSpacing))
-      }
+      )
     }
   }
 }

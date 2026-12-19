@@ -8,6 +8,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -29,7 +29,9 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.NetworkCheck
@@ -39,22 +41,25 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,17 +69,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.InputChipDefaults
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.Checkbox
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -85,6 +83,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.github.apognu.s3delver.R
 import com.github.apognu.s3delver.data.s3.S3Failure
 import com.github.apognu.s3delver.navigation.BucketEditor
+import com.github.apognu.s3delver.ui.DenseButton
+import com.github.apognu.s3delver.ui.DenseButtonStyle
 import com.github.apognu.s3delver.ui.text
 import com.github.apognu.s3delver.ui.theme.S3DelverTheme
 
@@ -146,13 +146,12 @@ private fun BucketEditorContent(
           }
         },
         actions = {
-          Button(
+          DenseButton(
+            text = stringResource(R.string.action_save),
             onClick = onSave,
             enabled = !state.loading && !state.saving,
             modifier = Modifier.padding(end = 8.dp),
-          ) {
-            Text(stringResource(R.string.action_save))
-          }
+          )
         },
       )
     },
@@ -341,28 +340,31 @@ private fun BucketFormFields(
 
     Spacer(Modifier.size(4.dp))
 
-    OutlinedButton(
+    DenseButton(
+      text = stringResource(if (state.probe == ProbeStatus.Testing) R.string.bucket_editor_testing else R.string.bucket_editor_test),
       onClick = onTest,
+      icon = Icons.Rounded.NetworkCheck,
+      style = DenseButtonStyle.Outlined,
       enabled = !state.probing,
+      loading = state.probe == ProbeStatus.Testing,
       modifier = Modifier.fillMaxWidth(),
-    ) {
-      if (state.probe == ProbeStatus.Testing) {
-        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-      } else {
-        Icon(Icons.Rounded.NetworkCheck, contentDescription = null, modifier = Modifier.size(18.dp))
-      }
+    )
 
-      Spacer(Modifier.width(8.dp))
+    val result = state.probe.takeIf { it is ProbeStatus.Succeeded || it is ProbeStatus.Failed }
 
-      Text(stringResource(if (state.probe == ProbeStatus.Testing) R.string.bucket_editor_testing else R.string.bucket_editor_test))
+    // Keeps the previous result while a new test runs, so the card does not collapse and expand again.
+    var shownResult by remember { mutableStateOf(result) }
+
+    if (result != null || state.probe == ProbeStatus.Idle) {
+      shownResult = result
     }
 
     AnimatedVisibility(
-      visible = state.probe is ProbeStatus.Succeeded || state.probe is ProbeStatus.Failed,
-      enter = fadeIn() + expandVertically(),
-      exit = fadeOut() + shrinkVertically(),
+      visible = shownResult != null,
+      enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) + expandVertically(MaterialTheme.motionScheme.defaultEffectsSpec()),
+      exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + shrinkVertically(MaterialTheme.motionScheme.defaultEffectsSpec()),
     ) {
-      when (val probe = state.probe) {
+      when (val probe = shownResult) {
         is ProbeStatus.Succeeded -> ProbeCard(
           icon = Icons.Rounded.CheckCircle,
           title = stringResource(R.string.bucket_editor_test_success),

@@ -1,6 +1,5 @@
 package com.github.apognu.s3delver.feature.browser
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -227,9 +227,11 @@ private fun SearchStatus(search: SearchState, onStop: () -> Unit) {
       }
     }
 
-    AnimatedVisibility(visible = search.searching) {
-      LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-    }
+    LinearWavyProgressIndicator(
+      Modifier
+        .fillMaxWidth()
+        .alpha(if (search.searching) 1f else 0f),
+    )
   }
 }
 

@@ -29,59 +29,44 @@ import com.github.apognu.s3delver.data.transfers.Transfer
 import java.util.UUID
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -92,7 +77,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -103,12 +87,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -126,7 +106,7 @@ import com.github.apognu.s3delver.data.s3.S3Folder
 import com.github.apognu.s3delver.data.s3.SortField
 import com.github.apognu.s3delver.data.s3.SortOrder
 import com.github.apognu.s3delver.navigation.Browser
-import com.github.apognu.s3delver.ui.fileIcon
+import com.github.apognu.s3delver.ui.navSharedBounds
 import com.github.apognu.s3delver.ui.text
 import com.github.apognu.s3delver.ui.theme.S3DelverTheme
 
@@ -206,18 +186,20 @@ private fun BrowserContent(
   }
 
   val pickFiles = rememberUploadPicker(onPicked = actions::uploadFiles)
+  val motion = MaterialTheme.motionScheme
 
   BackHandler(enabled = state.search.active, onBack = actions::closeSearch)
   BackHandler(enabled = state.selecting, onBack = actions::clearSelection)
 
   Scaffold(
     topBar = {
-      Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
-        AnimatedContent(
-          targetState = mode,
-          transitionSpec = { fadeIn() togetherWith fadeOut() },
-          label = "top-bar",
-        ) { mode ->
+      AnimatedContent(
+        targetState = mode,
+        transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()) using SizeTransform { _, _ -> motion.defaultEffectsSpec() } },
+        label = "top-bar",
+        modifier = Modifier.navSharedBounds("browser-top-bar-${state.bucket?.id}").background(MaterialTheme.colorScheme.surface),
+      ) { mode ->
+        Column {
           when (mode) {
             TopBarMode.Search -> SearchTopBar(
               query = searchQuery,
@@ -250,22 +232,23 @@ private fun BrowserContent(
               onSort = actions::setSort,
             )
           }
-        }
 
-        if (mode != TopBarMode.Search) {
-          Breadcrumbs(
-            bucketTitle = state.bucket?.title.orEmpty(),
-            path = state.path,
-            onOpenFolder = onOpenFolder,
-          )
+          if (mode != TopBarMode.Search) {
+            Breadcrumbs(
+              bucketTitle = state.bucket?.title.orEmpty(),
+              path = state.path,
+              onOpenFolder = onOpenFolder,
+            )
+          }
         }
       }
     },
     floatingActionButton = {
       AnimatedVisibility(
-        visible = mode == TopBarMode.Browse && !state.loading && state.error == null,
-        enter = scaleIn() + fadeIn(),
-        exit = scaleOut() + fadeOut(),
+        visible = mode == TopBarMode.Browse && state.error == null,
+        modifier = Modifier.navSharedBounds("browser-fab-${state.bucket?.id}"),
+        enter = scaleIn(motion.fastEffectsSpec()) + fadeIn(motion.fastEffectsSpec()),
+        exit = scaleOut(motion.fastEffectsSpec()) + fadeOut(motion.fastEffectsSpec()),
       ) {
         AddMenu(
           onUpload = pickFiles,

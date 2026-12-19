@@ -1,5 +1,8 @@
 package com.github.apognu.s3delver.feature.buckets.list
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +30,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -37,6 +39,7 @@ import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -116,54 +119,54 @@ private fun BucketListContent(
       )
     },
     floatingActionButton = {
-      ExtendedFloatingActionButton(
+      SmallExtendedFloatingActionButton(
         onClick = onAddBucket,
         icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
         text = { Text(stringResource(R.string.buckets_add)) },
       )
     },
   ) { padding ->
-    when {
-      state.loading -> Unit
+    AnimatedVisibility(visible = !state.loading, enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()), exit = ExitTransition.None) {
+      when {
+        state.buckets.isEmpty() -> EmptyBuckets(contentPadding = padding)
 
-      state.buckets.isEmpty() -> EmptyBuckets(contentPadding = padding)
+        else -> LazyColumn(
+          contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = padding.calculateTopPadding() + 8.dp,
+            bottom = padding.calculateBottomPadding() + 96.dp,
+          ),
+          verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+          modifier = Modifier.fillMaxSize(),
+        ) {
+          state.groups.forEachIndexed { groupIndex, group ->
+            group.title?.let { title ->
+              item(key = "header-${group.key}") {
+                Text(
+                  text = title,
+                  style = MaterialTheme.typography.titleSmall,
+                  color = MaterialTheme.colorScheme.primary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier
+                    .animateItem()
+                    .padding(start = 16.dp, end = 16.dp, top = if (groupIndex == 0) 0.dp else 16.dp, bottom = 8.dp),
+                )
+              }
+            }
 
-      else -> LazyColumn(
-        contentPadding = PaddingValues(
-          start = 16.dp,
-          end = 16.dp,
-          top = padding.calculateTopPadding() + 8.dp,
-          bottom = padding.calculateBottomPadding() + 96.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-        modifier = Modifier.fillMaxSize(),
-      ) {
-        state.groups.forEachIndexed { groupIndex, group ->
-          group.title?.let { title ->
-            item(key = "header-${group.key}") {
-              Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                  .animateItem()
-                  .padding(start = 16.dp, end = 16.dp, top = if (groupIndex == 0) 0.dp else 16.dp, bottom = 8.dp),
+            itemsIndexed(group.buckets, key = { _, bucket -> bucket.id }) { index, bucket ->
+              BucketItem(
+                bucket = bucket,
+                shapes = ListItemDefaults.segmentedShapes(index, group.buckets.size),
+                onClick = { onOpenBucket(bucket) },
+                onEdit = { onEditBucket(bucket) },
+                onDuplicate = { onDuplicateBucket(bucket) },
+                onDelete = { pendingDeletionId = bucket.id },
+                modifier = Modifier.animateItem(),
               )
             }
-          }
-
-          itemsIndexed(group.buckets, key = { _, bucket -> bucket.id }) { index, bucket ->
-            BucketItem(
-              bucket = bucket,
-              shapes = ListItemDefaults.segmentedShapes(index, group.buckets.size),
-              onClick = { onOpenBucket(bucket) },
-              onEdit = { onEditBucket(bucket) },
-              onDuplicate = { onDuplicateBucket(bucket) },
-              onDelete = { pendingDeletionId = bucket.id },
-              modifier = Modifier.animateItem(),
-            )
           }
         }
       }
