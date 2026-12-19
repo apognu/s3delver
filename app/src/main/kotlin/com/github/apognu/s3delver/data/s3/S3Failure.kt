@@ -19,8 +19,12 @@ sealed interface S3Failure {
   data object ConnectionRefused : S3Failure
   data object Timeout : S3Failure
   data object Tls : S3Failure
+  data class AlreadyExists(val name: String) : S3Failure
+  data object MoveIntoItself : S3Failure
   data class Other(val message: String?) : S3Failure
 }
+
+class S3FailureException(val failure: S3Failure) : Exception(failure.toString())
 
 sealed interface S3Result<out T> {
   data class Success<T>(val value: T) : S3Result<T>
@@ -37,6 +41,10 @@ suspend fun <T> s3Call(block: suspend () -> T): S3Result<T> =
   }
 
 fun Throwable.toS3Failure(): S3Failure {
+  if (this is S3FailureException) {
+    return failure
+  }
+
   generateSequence(this) { it.cause }.forEach { cause ->
     when (cause) {
       is UnknownHostException -> return S3Failure.HostNotFound

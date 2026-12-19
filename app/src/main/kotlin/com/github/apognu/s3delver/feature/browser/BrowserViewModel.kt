@@ -10,6 +10,10 @@ import com.github.apognu.s3delver.data.buckets.BucketRepository
 import com.github.apognu.s3delver.data.prefs.BrowserPreferences
 import com.github.apognu.s3delver.data.s3.ObjectBrowser
 import com.github.apognu.s3delver.data.s3.ObjectDetails
+import com.github.apognu.s3delver.data.s3.ObjectOperations
+import com.github.apognu.s3delver.data.s3.OperationProgress
+import com.github.apognu.s3delver.data.s3.Prefix
+import com.github.apognu.s3delver.data.s3.Relocation
 import com.github.apognu.s3delver.data.s3.toS3Failure
 import com.github.apognu.s3delver.data.s3.S3Entry
 import com.github.apognu.s3delver.data.s3.S3Failure
@@ -26,6 +30,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +44,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.milliseconds
 
 private val SEARCH_DEBOUNCE = 300.milliseconds
@@ -55,10 +61,34 @@ data class BrowserState(
   val canLoadMore: Boolean = false,
   val error: S3Failure? = null,
   val loadMoreError: S3Failure? = null,
-  val refreshError: S3Failure? = null,
   val search: SearchState = SearchState(),
   val details: DetailsState? = null,
+  val selection: Set<String> = emptySet(),
+  val operation: OperationState? = null,
+  val message: BrowserMessage? = null,
+) {
+  val selecting: Boolean
+    get() = selection.isNotEmpty()
+
+  val selectedEntries: List<S3Entry>
+    get() = entries.filter { it.path in selection }
+}
+
+enum class OperationKind { Delete, Move, Rename }
+
+data class OperationState(
+  val kind: OperationKind,
+  val progress: OperationProgress = OperationProgress(),
 )
+
+sealed interface BrowserMessage {
+  data class RefreshFailed(val failure: S3Failure) : BrowserMessage
+  data class OperationFailed(val failure: S3Failure) : BrowserMessage
+  data class Deleted(val count: Int) : BrowserMessage
+  data class Moved(val count: Int) : BrowserMessage
+  data class Renamed(val name: String) : BrowserMessage
+  data class FolderCreated(val name: String) : BrowserMessage
+}
 
 data class SearchState(
   val active: Boolean = false,
@@ -90,7 +120,12 @@ private data class Listing(
   val loadingMore: Boolean = false,
   val error: S3Failure? = null,
   val loadMoreError: S3Failure? = null,
-  val refreshError: S3Failure? = null,
+)
+
+private data class Interaction(
+  val selection: Set<String> = emptySet(),
+  val operation: OperationState? = null,
+  val message: BrowserMessage? = null,
 )
 
 @HiltViewModel(assistedFactory = BrowserViewModel.Factory::class)
@@ -98,8 +133,9 @@ class BrowserViewModel @AssistedInject constructor(
   @Assisted private val route: Browser,
   private val repository: BucketRepository,
   private val browser: ObjectBrowser,
+  private val operations: ObjectOperations,
   private val preferences: BrowserPreferences,
-) : ViewModel() {
+) : ViewModel(), BrowserActions {
   @AssistedFactory
   interface Factory {
     fun create(route: Browser): BrowserViewModel
@@ -108,15 +144,24 @@ class BrowserViewModel @AssistedInject constructor(
   private val listing = MutableStateFlow(Listing(bucket = repository.peek(route.bucketId)))
   private val search = MutableStateFlow(SearchState())
   private val details = MutableStateFlow<DetailsState?>(null)
+  private val interaction = MutableStateFlow(Interaction())
 
   private var job: Job? = null
   private var searchJob: Job? = null
   private var detailsJob: Job? = null
+  private var operationJob: Job? = null
 
   val searchQuery = TextFieldState()
 
-  val state: StateFlow<BrowserState> = combine(listing, preferences.sort, search, details) { listing, sort, search, details ->
+  val state: StateFlow<BrowserState> = combine(
+    listing,
+    preferences.sort,
+    search,
+    details,
+    interaction,
+  ) { listing, sort, search, details, interaction ->
     val entries = sortEntries(listing.folders, listing.files, sort)
+    val paths = entries.mapTo(HashSet()) { it.path }
 
     val search = if (search.active && !search.recursive) {
       search.copy(results = entries.filter { it.name.contains(search.query, ignoreCase = true) })
@@ -137,7 +182,9 @@ class BrowserViewModel @AssistedInject constructor(
       canLoadMore = listing.nextToken != null,
       error = listing.error,
       loadMoreError = listing.loadMoreError,
-      refreshError = listing.refreshError,
+      selection = interaction.selection.filterTo(HashSet()) { it in paths },
+      operation = interaction.operation,
+      message = interaction.message,
     )
   }
     .flowOn(Dispatchers.Default)
@@ -167,34 +214,34 @@ class BrowserViewModel @AssistedInject constructor(
     }
   }
 
-  fun openSearch() = search.update { it.copy(active = true) }
+  override fun openSearch() = search.update { it.copy(active = true) }
 
-  fun closeSearch() {
+  override fun closeSearch() {
     searchJob?.cancel()
     searchQuery.clearText()
     search.value = SearchState()
   }
 
-  fun setRecursiveSearch(recursive: Boolean) = search.update { it.copy(recursive = recursive) }
+  override fun setRecursiveSearch(recursive: Boolean) = search.update { it.copy(recursive = recursive) }
 
-  fun stopSearch() {
+  override fun stopSearch() {
     searchJob?.cancel()
     search.update { it.copy(searching = false) }
   }
 
-  fun openDetails(file: S3File) {
+  override fun openDetails(file: S3File) {
     details.value = DetailsState(file)
     loadDetails(file)
   }
 
-  fun retryDetails() {
+  override fun retryDetails() {
     val file = details.value?.file ?: return
 
     details.value = DetailsState(file)
     loadDetails(file)
   }
 
-  fun closeDetails() {
+  override fun closeDetails() {
     detailsJob?.cancel()
     details.value = null
   }
@@ -240,15 +287,96 @@ class BrowserViewModel @AssistedInject constructor(
       }
   }
 
-  fun retry() = load(refresh = false)
+  override fun retry() = load(refresh = false)
 
-  fun refresh() = load(refresh = true)
+  override fun refresh() = load(refresh = true)
 
-  fun setSort(order: SortOrder) = preferences.setSort(order)
+  override fun setSort(order: SortOrder) = preferences.setSort(order)
 
-  fun dismissRefreshError() = listing.update { it.copy(refreshError = null) }
+  override fun dismissMessage() = interaction.update { it.copy(message = null) }
 
-  fun loadMore() {
+  override fun toggleSelection(entry: S3Entry) = interaction.update {
+    val selection = if (entry.path in it.selection) it.selection - entry.path else it.selection + entry.path
+
+    it.copy(selection = selection)
+  }
+
+  override fun selectAll() = interaction.update { it.copy(selection = state.value.entries.mapTo(HashSet()) { entry -> entry.path }) }
+
+  override fun clearSelection() = interaction.update { it.copy(selection = emptySet()) }
+
+  override fun deleteSelection() {
+    val entries = state.value.selectedEntries
+
+    runOperation(OperationKind.Delete, BrowserMessage.Deleted(entries.size)) { bucket ->
+      operations.delete(bucket, entries)
+    }
+  }
+
+  override fun renameSelection(name: String) {
+    val entry = state.value.selectedEntries.singleOrNull() ?: return
+
+    runOperation(OperationKind.Rename, BrowserMessage.Renamed(name)) { bucket ->
+      operations.relocate(bucket, listOf(Relocation.rename(entry, name)))
+    }
+  }
+
+  override fun moveSelection(destination: String) {
+    val entries = state.value.selectedEntries
+    val folder = Prefix.normalize(destination)
+
+    runOperation(OperationKind.Move, BrowserMessage.Moved(entries.size)) { bucket ->
+      operations.relocate(bucket, entries.map { Relocation.move(it, folder) })
+    }
+  }
+
+  override fun cancelOperation() {
+    operationJob?.cancel()
+    interaction.update { it.copy(operation = null) }
+    refresh()
+  }
+
+  override fun createFolder(name: String) {
+    val bucket = listing.value.bucket ?: return
+
+    viewModelScope.launch {
+      val message = when (val result = operations.createFolder(bucket, route.path + name + "/")) {
+        is S3Result.Success -> BrowserMessage.FolderCreated(name)
+        is S3Result.Failure -> BrowserMessage.OperationFailed(result.failure)
+      }
+
+      interaction.update { it.copy(message = message) }
+      refresh()
+    }
+  }
+
+  private fun runOperation(kind: OperationKind, success: BrowserMessage, operation: (Bucket) -> Flow<OperationProgress>) {
+    val bucket = listing.value.bucket ?: return
+
+    if (operationJob?.isActive == true) {
+      return
+    }
+
+    operationJob = viewModelScope.launch {
+      interaction.update { it.copy(operation = OperationState(kind)) }
+
+      try {
+        operation(bucket).collect { progress ->
+          interaction.update { it.copy(operation = OperationState(kind, progress)) }
+        }
+
+        interaction.update { it.copy(operation = null, selection = emptySet(), message = success) }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        interaction.update { it.copy(operation = null, message = BrowserMessage.OperationFailed(e.toS3Failure())) }
+      }
+
+      refresh()
+    }
+  }
+
+  override fun loadMore() {
     val token = listing.value.nextToken ?: return
     val bucket = listing.value.bucket ?: return
 
@@ -280,7 +408,7 @@ class BrowserViewModel @AssistedInject constructor(
     job = viewModelScope.launch {
       listing.update {
         if (refresh) {
-          it.copy(refreshing = true, loadingMore = false, refreshError = null)
+          it.copy(refreshing = true, loadingMore = false)
         } else {
           it.copy(loading = true, loadingMore = false, error = null)
         }
@@ -304,16 +432,16 @@ class BrowserViewModel @AssistedInject constructor(
           loading = false,
         )
 
-        is S3Result.Failure -> listing.update {
-          val hasContent = it.folders.isNotEmpty() || it.files.isNotEmpty()
+        is S3Result.Failure -> {
+          val hasContent = listing.value.let { it.folders.isNotEmpty() || it.files.isNotEmpty() }
 
-          it.copy(
-            bucket = bucket,
-            loading = false,
-            refreshing = false,
-            error = result.failure.takeUnless { hasContent },
-            refreshError = result.failure.takeIf { hasContent },
-          )
+          listing.update {
+            it.copy(bucket = bucket, loading = false, refreshing = false, error = result.failure.takeUnless { hasContent })
+          }
+
+          if (hasContent) {
+            interaction.update { it.copy(message = BrowserMessage.RefreshFailed(result.failure)) }
+          }
         }
       }
     }

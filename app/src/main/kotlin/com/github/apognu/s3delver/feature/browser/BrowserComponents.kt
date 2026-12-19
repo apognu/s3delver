@@ -3,6 +3,7 @@ package com.github.apognu.s3delver.feature.browser
 import android.content.Context
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -58,15 +60,21 @@ fun FolderItem(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   location: String? = null,
+  selected: Boolean = false,
+  selecting: Boolean = false,
+  onLongClick: (() -> Unit)? = null,
 ) {
   ListItem(
+    selected = selected,
     onClick = onClick,
+    onLongClick = onLongClick,
     shapes = shapes,
-    colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    colors = entryColors(),
     modifier = modifier,
     leadingContent = {
-      EntryIcon(
+      SelectableEntryIcon(
         icon = Icons.Rounded.Folder,
+        selected = selected,
         containerColor = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
       )
@@ -75,7 +83,9 @@ fun FolderItem(
       { Text(it, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
     },
     trailingContent = {
-      Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
+      if (!selecting) {
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
+      }
     },
   ) {
     Text(folder.name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
@@ -90,6 +100,8 @@ fun FileItem(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   location: String? = null,
+  selected: Boolean = false,
+  onLongClick: (() -> Unit)? = null,
 ) {
   val context = LocalContext.current
 
@@ -100,13 +112,16 @@ fun FileItem(
   }
 
   ListItem(
+    selected = selected,
     onClick = onClick,
+    onLongClick = onLongClick,
     shapes = shapes,
-    colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    colors = entryColors(),
     modifier = modifier,
     leadingContent = {
-      EntryIcon(
+      SelectableEntryIcon(
         icon = fileIcon(file.path),
+        selected = selected,
         containerColor = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
       )
@@ -116,6 +131,35 @@ fun FileItem(
     },
   ) {
     Text(file.name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+  }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun entryColors() = ListItemDefaults.segmentedColors(
+  containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+  selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+  selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+  selectedSupportingContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+)
+
+@Composable
+private fun SelectableEntryIcon(
+  icon: ImageVector,
+  selected: Boolean,
+  containerColor: Color,
+  contentColor: Color,
+) {
+  Crossfade(targetState = selected, label = "entry-icon") { checked ->
+    if (checked) {
+      EntryIcon(
+        icon = Icons.Rounded.Check,
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+      )
+    } else {
+      EntryIcon(icon = icon, containerColor = containerColor, contentColor = contentColor)
+    }
   }
 }
 

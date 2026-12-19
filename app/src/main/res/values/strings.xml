@@ -102,4 +102,52 @@
     <string name="details_metadata">Metadata</string>
     <string name="details_show_in_folder">Show in folder</string>
     <string name="details_error_title">Couldn’t load details</string>
+
+    <plurals name="browser_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="browser_clear_selection">Clear selection</string>
+    <string name="browser_select_all">Select all</string>
+    <string name="browser_rename">Rename</string>
+    <string name="browser_move">Move</string>
+    <string name="browser_new_folder">New folder</string>
+    <string name="browser_folder_name">Folder name</string>
+    <string name="browser_create">Create</string>
+    <string name="browser_name">Name</string>
+    <plurals name="browser_move_title">
+        <item quantity="one">Move %1$d item</item>
+        <item quantity="other">Move %1$d items</item>
+    </plurals>
+    <string name="browser_move_destination">Destination folder</string>
+    <string name="browser_move_supporting">Relative to the bucket root, leave empty for the root</string>
+    <string name="browser_delete_single">Delete “%1$s”?</string>
+    <plurals name="browser_delete_title">
+        <item quantity="one">Delete %1$d item?</item>
+        <item quantity="other">Delete %1$d items?</item>
+    </plurals>
+    <string name="browser_delete_body">Folders are deleted with everything they contain. This cannot be undone.</string>
+    <string name="browser_operation_delete">Deleting…</string>
+    <string name="browser_operation_move">Moving…</string>
+    <string name="browser_operation_rename">Renaming…</string>
+    <string name="browser_operation_preparing">Listing objects…</string>
+    <plurals name="browser_operation_progress">
+        <item quantity="one">%1$d of %2$d step</item>
+        <item quantity="other">%1$d of %2$d steps</item>
+    </plurals>
+    <plurals name="browser_deleted">
+        <item quantity="one">Deleted %1$d item</item>
+        <item quantity="other">Deleted %1$d items</item>
+    </plurals>
+    <plurals name="browser_moved">
+        <item quantity="one">Moved %1$d item</item>
+        <item quantity="other">Moved %1$d items</item>
+    </plurals>
+    <string name="browser_renamed">Renamed to “%1$s”</string>
+    <string name="browser_folder_created">Created “%1$s”</string>
+
+    <string name="error_name_slash">Names cannot contain slashes</string>
+    <string name="error_name_reserved">This name is reserved</string>
+    <string name="s3_error_already_exists">An item named “%1$s” already exists at the destination.</string>
+    <string name="s3_error_move_into_itself">A folder cannot be moved into itself.</string>
 </resources>

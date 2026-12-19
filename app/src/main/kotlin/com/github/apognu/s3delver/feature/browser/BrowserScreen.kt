@@ -2,8 +2,11 @@ package com.github.apognu.s3delver.feature.browser
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -32,6 +35,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Inventory2
@@ -42,6 +46,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +72,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,89 +119,104 @@ fun BrowserScreen(
   BrowserContent(
     state = state,
     searchQuery = viewModel.searchQuery,
+    actions = viewModel,
     onBack = onBack,
     onOpenFolder = { path ->
       viewModel.closeDetails()
       viewModel.closeSearch()
       onOpenFolder(path)
     },
-    onOpenFile = viewModel::openDetails,
-    onCloseDetails = viewModel::closeDetails,
-    onRetryDetails = viewModel::retryDetails,
-    onOpenSearch = viewModel::openSearch,
-    onCloseSearch = viewModel::closeSearch,
-    onRecursiveSearch = viewModel::setRecursiveSearch,
-    onStopSearch = viewModel::stopSearch,
-    onRefresh = viewModel::refresh,
-    onRetry = viewModel::retry,
-    onLoadMore = viewModel::loadMore,
-    onSort = viewModel::setSort,
-    onDismissRefreshError = viewModel::dismissRefreshError,
   )
 }
+
+private enum class TopBarMode { Browse, Search, Select }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BrowserContent(
   state: BrowserState,
   searchQuery: TextFieldState,
+  actions: BrowserActions,
   onBack: () -> Unit,
   onOpenFolder: (String) -> Unit,
-  onOpenFile: (S3File) -> Unit,
-  onCloseDetails: () -> Unit,
-  onRetryDetails: () -> Unit,
-  onOpenSearch: () -> Unit,
-  onCloseSearch: () -> Unit,
-  onRecursiveSearch: (Boolean) -> Unit,
-  onStopSearch: () -> Unit,
-  onRefresh: () -> Unit,
-  onRetry: () -> Unit,
-  onLoadMore: () -> Unit,
-  onSort: (SortOrder) -> Unit,
-  onDismissRefreshError: () -> Unit,
 ) {
   val snackbarHostState = remember { SnackbarHostState() }
-  val refreshError = state.refreshError?.text()
+  val message = state.message?.text()
 
-  LaunchedEffect(refreshError) {
-    if (refreshError != null) {
-      snackbarHostState.showSnackbar(refreshError)
-      onDismissRefreshError()
+  LaunchedEffect(message) {
+    if (message != null) {
+      snackbarHostState.showSnackbar(message)
+      actions.dismissMessage()
     }
   }
+
+  var dialog by rememberSaveable { mutableStateOf<BrowserDialog?>(null) }
 
   val folderTitle = if (state.path.isEmpty()) state.bucket?.title.orEmpty() else ObjectPath.name(state.path)
   val searching = state.search.active && state.search.query.isNotEmpty()
 
-  BackHandler(enabled = state.search.active, onBack = onCloseSearch)
+  val mode = when {
+    state.search.active -> TopBarMode.Search
+    state.selecting -> TopBarMode.Select
+    else -> TopBarMode.Browse
+  }
+
+  BackHandler(enabled = state.search.active, onBack = actions::closeSearch)
+  BackHandler(enabled = state.selecting, onBack = actions::clearSelection)
 
   Scaffold(
     topBar = {
       Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
         AnimatedContent(
-          targetState = state.search.active,
+          targetState = mode,
           transitionSpec = { fadeIn() togetherWith fadeOut() },
           label = "top-bar",
-        ) { active ->
-          if (active) {
-            SearchTopBar(
+        ) { mode ->
+          when (mode) {
+            TopBarMode.Search -> SearchTopBar(
               query = searchQuery,
               folderTitle = folderTitle,
               search = state.search,
-              onClose = onCloseSearch,
-              onRecursiveChange = onRecursiveSearch,
+              onClose = actions::closeSearch,
+              onRecursiveChange = actions::setRecursiveSearch,
             )
-          } else {
-            Column {
-              BrowserTopBar(state = state, onBack = onBack, onSearch = onOpenSearch, onSort = onSort)
 
-              Breadcrumbs(
-                bucketTitle = state.bucket?.title.orEmpty(),
-                path = state.path,
-                onOpenFolder = onOpenFolder,
-              )
-            }
+            TopBarMode.Select -> SelectionTopBar(
+              count = state.selection.size,
+              canRename = state.selection.size == 1,
+              onClear = actions::clearSelection,
+              onSelectAll = actions::selectAll,
+              onRename = { dialog = BrowserDialog.Rename },
+              onMove = { dialog = BrowserDialog.Move },
+              onDelete = { dialog = BrowserDialog.Delete },
+            )
+
+            TopBarMode.Browse -> BrowserTopBar(
+              state = state,
+              onBack = onBack,
+              onSearch = actions::openSearch,
+              onSort = actions::setSort,
+            )
           }
+        }
+
+        if (mode != TopBarMode.Search) {
+          Breadcrumbs(
+            bucketTitle = state.bucket?.title.orEmpty(),
+            path = state.path,
+            onOpenFolder = onOpenFolder,
+          )
+        }
+      }
+    },
+    floatingActionButton = {
+      AnimatedVisibility(
+        visible = mode == TopBarMode.Browse && !state.loading && state.error == null,
+        enter = scaleIn() + fadeIn(),
+        exit = scaleOut() + fadeOut(),
+      ) {
+        FloatingActionButton(onClick = { dialog = BrowserDialog.NewFolder }) {
+          Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.browser_new_folder))
         }
       }
     },
@@ -205,9 +226,9 @@ private fun BrowserContent(
 
     PullToRefreshBox(
       isRefreshing = state.refreshing,
-      onRefresh = onRefresh,
+      onRefresh = actions::refresh,
       state = pullState,
-      enabled = !state.loading && !state.search.active,
+      enabled = !state.loading && mode == TopBarMode.Browse,
       modifier = Modifier
         .fillMaxSize()
         .padding(top = padding.calculateTopPadding()),
@@ -228,8 +249,8 @@ private fun BrowserContent(
           state = state,
           bottomPadding = padding.calculateBottomPadding(),
           onOpenFolder = onOpenFolder,
-          onOpenFile = onOpenFile,
-          onStop = onStopSearch,
+          onOpenFile = actions::openDetails,
+          onStop = actions::stopSearch,
         )
 
         error != null -> Placeholder(
@@ -240,7 +261,7 @@ private fun BrowserContent(
           contentColor = MaterialTheme.colorScheme.onErrorContainer,
           bottomPadding = padding.calculateBottomPadding(),
         ) {
-          Button(onClick = onRetry) {
+          Button(onClick = actions::retry) {
             Text(stringResource(R.string.action_retry))
           }
         }
@@ -258,8 +279,9 @@ private fun BrowserContent(
           state = state,
           bottomPadding = padding.calculateBottomPadding(),
           onOpenFolder = onOpenFolder,
-          onOpenFile = onOpenFile,
-          onLoadMore = onLoadMore,
+          onOpenFile = actions::openDetails,
+          onToggle = actions::toggleSelection,
+          onLoadMore = actions::loadMore,
         )
       }
     }
@@ -270,9 +292,71 @@ private fun BrowserContent(
       state = details,
       bucketTitle = state.bucket?.title.orEmpty(),
       currentPath = state.path,
-      onRetry = onRetryDetails,
+      onRetry = actions::retryDetails,
       onShowInFolder = onOpenFolder,
-      onDismiss = onCloseDetails,
+      onDismiss = actions::closeDetails,
+    )
+  }
+
+  BrowserDialogs(
+    dialog = dialog,
+    state = state,
+    actions = actions,
+    onDismiss = { dialog = null },
+  )
+
+  state.operation?.let { operation ->
+    OperationDialog(operation = operation, onCancel = actions::cancelOperation)
+  }
+}
+
+@Composable
+private fun BrowserDialogs(
+  dialog: BrowserDialog?,
+  state: BrowserState,
+  actions: BrowserActions,
+  onDismiss: () -> Unit,
+) {
+  val selected = state.selectedEntries
+
+  fun run(action: () -> Unit) {
+    onDismiss()
+    action()
+  }
+
+  when (dialog) {
+    null -> Unit
+
+    BrowserDialog.NewFolder -> NameDialog(
+      title = stringResource(R.string.browser_new_folder),
+      label = stringResource(R.string.browser_folder_name),
+      confirmLabel = stringResource(R.string.browser_create),
+      onConfirm = { name -> run { actions.createFolder(name) } },
+      onDismiss = onDismiss,
+    )
+
+    BrowserDialog.Rename -> selected.singleOrNull()?.let { entry ->
+      NameDialog(
+        title = stringResource(R.string.browser_rename),
+        label = stringResource(R.string.browser_name),
+        confirmLabel = stringResource(R.string.browser_rename),
+        entry = entry,
+        onConfirm = { name -> run { actions.renameSelection(name) } },
+        onDismiss = onDismiss,
+      )
+    }
+
+    BrowserDialog.Move -> MoveDialog(
+      count = selected.size,
+      currentPath = state.path,
+      onConfirm = { destination -> run { actions.moveSelection(destination) } },
+      onDismiss = onDismiss,
+    )
+
+    BrowserDialog.Delete -> DeleteDialog(
+      entries = selected,
+      onConfirm = { run(actions::deleteSelection) },
+      onDismiss = onDismiss,
     )
   }
 }
@@ -424,6 +508,7 @@ private fun EntryList(
   bottomPadding: Dp,
   onOpenFolder: (String) -> Unit,
   onOpenFile: (S3File) -> Unit,
+  onToggle: (S3Entry) -> Unit,
   onLoadMore: () -> Unit,
 ) {
   val listState = rememberLazyListState()
@@ -454,20 +539,27 @@ private fun EntryList(
       contentType = { _, entry -> entry::class },
     ) { index, entry ->
       val shapes = ListItemDefaults.segmentedShapes(index, state.entries.size)
+      val selected = entry.path in state.selection
+      val onLongClick = { onToggle(entry) }
 
       when (entry) {
         is S3Folder -> FolderItem(
           folder = entry,
           shapes = shapes,
-          onClick = { onOpenFolder(entry.path) },
+          onClick = { if (state.selecting) onToggle(entry) else onOpenFolder(entry.path) },
           modifier = Modifier.animateItem(),
+          selected = selected,
+          selecting = state.selecting,
+          onLongClick = onLongClick,
         )
 
         is S3File -> FileItem(
           file = entry,
           shapes = shapes,
-          onClick = { onOpenFile(entry) },
+          onClick = { if (state.selecting) onToggle(entry) else onOpenFile(entry) },
           modifier = Modifier.animateItem(),
+          selected = selected,
+          onLongClick = onLongClick,
         )
       }
     }
@@ -511,36 +603,45 @@ private val previewBucket = Bucket(
   rootPrefix = "",
 )
 
+private val previewEntries: List<S3Entry> = listOf(
+  S3Folder("warehouse/events/"),
+  S3Folder("warehouse/snapshots/"),
+  S3File("warehouse/catalog.duckdb", 48_234_112, 1_765_000_000_000),
+  S3File("warehouse/README.md", 2_048, 1_764_000_000_000),
+  S3File("warehouse/export-2026-12-01.parquet", 912_345_678, 1_764_600_000_000),
+  S3File("warehouse/cover.png", 345_678, 1_763_000_000_000),
+)
+
 @Preview(showBackground = true)
 @Composable
 private fun BrowserPreview() {
-  val entries: List<S3Entry> = listOf(
-    S3Folder("warehouse/events/"),
-    S3Folder("warehouse/snapshots/"),
-    S3File("warehouse/catalog.duckdb", 48_234_112, 1_765_000_000_000),
-    S3File("warehouse/README.md", 2_048, 1_764_000_000_000),
-    S3File("warehouse/export-2026-12-01.parquet", 912_345_678, 1_764_600_000_000),
-    S3File("warehouse/cover.png", 345_678, 1_763_000_000_000),
-  )
-
   S3DelverTheme(dynamicColor = false) {
     BrowserContent(
-      state = BrowserState(path = "warehouse/", bucket = previewBucket, entries = entries, loading = false),
+      state = BrowserState(path = "warehouse/", bucket = previewBucket, entries = previewEntries, loading = false),
       searchQuery = TextFieldState(),
+      actions = PreviewBrowserActions,
       onBack = {},
       onOpenFolder = {},
-      onOpenFile = {},
-      onCloseDetails = {},
-      onRetryDetails = {},
-      onOpenSearch = {},
-      onCloseSearch = {},
-      onRecursiveSearch = {},
-      onStopSearch = {},
-      onRefresh = {},
-      onRetry = {},
-      onLoadMore = {},
-      onSort = {},
-      onDismissRefreshError = {},
+    )
+  }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun BrowserSelectionPreview() {
+  S3DelverTheme(dynamicColor = false) {
+    BrowserContent(
+      state = BrowserState(
+        path = "warehouse/",
+        bucket = previewBucket,
+        entries = previewEntries,
+        loading = false,
+        selection = setOf("warehouse/snapshots/", "warehouse/README.md"),
+      ),
+      searchQuery = TextFieldState(),
+      actions = PreviewBrowserActions,
+      onBack = {},
+      onOpenFolder = {},
     )
   }
 }
@@ -552,20 +653,9 @@ private fun BrowserEmptyPreview() {
     BrowserContent(
       state = BrowserState(path = "", bucket = previewBucket, loading = false),
       searchQuery = TextFieldState(),
+      actions = PreviewBrowserActions,
       onBack = {},
       onOpenFolder = {},
-      onOpenFile = {},
-      onCloseDetails = {},
-      onRetryDetails = {},
-      onOpenSearch = {},
-      onCloseSearch = {},
-      onRecursiveSearch = {},
-      onStopSearch = {},
-      onRefresh = {},
-      onRetry = {},
-      onLoadMore = {},
-      onSort = {},
-      onDismissRefreshError = {},
     )
   }
 }

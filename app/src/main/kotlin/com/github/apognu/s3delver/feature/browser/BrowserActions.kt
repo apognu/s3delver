@@ -1,0 +1,55 @@
+package com.github.apognu.s3delver.feature.browser
+
+import com.github.apognu.s3delver.data.s3.S3Entry
+import com.github.apognu.s3delver.data.s3.S3File
+import com.github.apognu.s3delver.data.s3.SortOrder
+
+interface BrowserActions {
+  fun refresh()
+  fun retry()
+  fun loadMore()
+  fun setSort(order: SortOrder)
+  fun dismissMessage()
+
+  fun openDetails(file: S3File)
+  fun retryDetails()
+  fun closeDetails()
+
+  fun openSearch()
+  fun closeSearch()
+  fun setRecursiveSearch(recursive: Boolean)
+  fun stopSearch()
+
+  fun toggleSelection(entry: S3Entry)
+  fun selectAll()
+  fun clearSelection()
+
+  fun deleteSelection()
+  fun renameSelection(name: String)
+  fun moveSelection(destination: String)
+  fun createFolder(name: String)
+  fun cancelOperation()
+}
+
+object PreviewBrowserActions : BrowserActions {
+  override fun refresh() = Unit
+  override fun retry() = Unit
+  override fun loadMore() = Unit
+  override fun setSort(order: SortOrder) = Unit
+  override fun dismissMessage() = Unit
+  override fun openDetails(file: S3File) = Unit
+  override fun retryDetails() = Unit
+  override fun closeDetails() = Unit
+  override fun openSearch() = Unit
+  override fun closeSearch() = Unit
+  override fun setRecursiveSearch(recursive: Boolean) = Unit
+  override fun stopSearch() = Unit
+  override fun toggleSelection(entry: S3Entry) = Unit
+  override fun selectAll() = Unit
+  override fun clearSelection() = Unit
+  override fun deleteSelection() = Unit
+  override fun renameSelection(name: String) = Unit
+  override fun moveSelection(destination: String) = Unit
+  override fun createFolder(name: String) = Unit
+  override fun cancelOperation() = Unit
+}

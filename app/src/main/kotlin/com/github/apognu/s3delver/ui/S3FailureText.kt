@@ -15,5 +15,7 @@ fun S3Failure.text(): String = when (this) {
   S3Failure.ConnectionRefused -> stringResource(R.string.s3_error_connection_refused)
   S3Failure.Timeout -> stringResource(R.string.s3_error_timeout)
   S3Failure.Tls -> stringResource(R.string.s3_error_tls)
+  is S3Failure.AlreadyExists -> stringResource(R.string.s3_error_already_exists, name)
+  S3Failure.MoveIntoItself -> stringResource(R.string.s3_error_move_into_itself)
   is S3Failure.Other -> message?.let { stringResource(R.string.s3_error_other, it) } ?: stringResource(R.string.s3_error_unknown)
 }

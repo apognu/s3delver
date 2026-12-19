@@ -1,0 +1,310 @@
+package com.github.apognu.s3delver.feature.browser
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import com.github.apognu.s3delver.R
+import com.github.apognu.s3delver.data.s3.EntryName
+import com.github.apognu.s3delver.data.s3.NameError
+import com.github.apognu.s3delver.data.s3.ObjectPath
+import com.github.apognu.s3delver.data.s3.Prefix
+import com.github.apognu.s3delver.data.s3.S3Entry
+import com.github.apognu.s3delver.data.s3.S3File
+import com.github.apognu.s3delver.ui.text
+
+enum class BrowserDialog { Delete, Rename, Move, NewFolder }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SelectionTopBar(
+  count: Int,
+  canRename: Boolean,
+  onClear: () -> Unit,
+  onSelectAll: () -> Unit,
+  onRename: () -> Unit,
+  onMove: () -> Unit,
+  onDelete: () -> Unit,
+) {
+  TopAppBar(
+    title = { Text(pluralStringResource(R.plurals.browser_selected, count, count)) },
+    navigationIcon = {
+      IconButton(onClick = onClear) {
+        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.browser_clear_selection))
+      }
+    },
+    actions = {
+      IconButton(onClick = onSelectAll) {
+        Icon(Icons.Rounded.SelectAll, contentDescription = stringResource(R.string.browser_select_all))
+      }
+
+      if (canRename) {
+        IconButton(onClick = onRename) {
+          Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = stringResource(R.string.browser_rename))
+        }
+      }
+
+      IconButton(onClick = onMove) {
+        Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = stringResource(R.string.browser_move))
+      }
+
+      IconButton(onClick = onDelete) {
+        Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_delete))
+      }
+    },
+    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+  )
+}
+
+@Composable
+fun DeleteDialog(entries: List<S3Entry>, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+  val single = entries.singleOrNull()
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    icon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+    title = {
+      Text(
+        if (single != null) {
+          stringResource(R.string.browser_delete_single, single.name)
+        } else {
+          pluralStringResource(R.plurals.browser_delete_title, entries.size, entries.size)
+        },
+      )
+    },
+    text = { Text(stringResource(R.string.browser_delete_body)) },
+    confirmButton = {
+      TextButton(onClick = onConfirm) {
+        Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) {
+        Text(stringResource(R.string.action_cancel))
+      }
+    },
+  )
+}
+
+@Composable
+fun NameDialog(
+  title: String,
+  label: String,
+  confirmLabel: String,
+  onConfirm: (String) -> Unit,
+  onDismiss: () -> Unit,
+  entry: S3Entry? = null,
+) {
+  val initial = entry?.name.orEmpty()
+  val extension = if (entry is S3File) ObjectPath.extension(initial) else ""
+  val baseLength = if (extension.isEmpty()) initial.length else initial.length - extension.length - 1
+  val name = rememberTextFieldState(initial, TextRange(0, baseLength))
+  val value = name.text.toString().trim()
+  val error = EntryName.validate(value)
+  val valid = error == null && value != initial
+
+  val confirm = {
+    if (valid) {
+      onConfirm(value)
+    }
+  }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title) },
+    text = {
+      DialogTextField(
+        state = name,
+        label = label,
+        error = error?.takeIf { it != NameError.Required }?.let { stringResource(it.message) },
+        capitalization = KeyboardCapitalization.None,
+        onDone = confirm,
+      )
+    },
+    confirmButton = {
+      TextButton(onClick = confirm, enabled = valid) {
+        Text(confirmLabel)
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) {
+        Text(stringResource(R.string.action_cancel))
+      }
+    },
+  )
+}
+
+@Composable
+fun MoveDialog(
+  count: Int,
+  currentPath: String,
+  onConfirm: (String) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val destination = rememberTextFieldState(currentPath)
+  val valid = Prefix.normalize(destination.text.toString()) != currentPath
+
+  val confirm = {
+    if (valid) {
+      onConfirm(destination.text.toString())
+    }
+  }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    icon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null) },
+    title = { Text(pluralStringResource(R.plurals.browser_move_title, count, count)) },
+    text = {
+      DialogTextField(
+        state = destination,
+        label = stringResource(R.string.browser_move_destination),
+        supporting = stringResource(R.string.browser_move_supporting),
+        keyboardType = KeyboardType.Uri,
+        onDone = confirm,
+      )
+    },
+    confirmButton = {
+      TextButton(onClick = confirm, enabled = valid) {
+        Text(stringResource(R.string.browser_move))
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) {
+        Text(stringResource(R.string.action_cancel))
+      }
+    },
+  )
+}
+
+@Composable
+private fun DialogTextField(
+  state: TextFieldState,
+  label: String,
+  onDone: () -> Unit,
+  error: String? = null,
+  supporting: String? = null,
+  keyboardType: KeyboardType = KeyboardType.Text,
+  capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
+) {
+  val focusRequester = remember { FocusRequester() }
+
+  LaunchedEffect(Unit) {
+    focusRequester.requestFocus()
+  }
+
+  OutlinedTextField(
+    state = state,
+    label = { Text(label) },
+    isError = error != null,
+    supportingText = (error ?: supporting)?.let { { Text(it) } },
+    lineLimits = TextFieldLineLimits.SingleLine,
+    keyboardOptions = KeyboardOptions(
+      capitalization = capitalization,
+      autoCorrectEnabled = false,
+      keyboardType = keyboardType,
+      imeAction = ImeAction.Done,
+    ),
+    onKeyboardAction = { onDone() },
+    modifier = Modifier
+      .fillMaxWidth()
+      .focusRequester(focusRequester),
+  )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun OperationDialog(operation: OperationState, onCancel: () -> Unit) {
+  val total = operation.progress.total
+
+  AlertDialog(
+    onDismissRequest = {},
+    properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+    title = { Text(stringResource(operation.kind.label)) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (total == null || total == 0) {
+          LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+        } else {
+          LinearWavyProgressIndicator(
+            progress = { operation.progress.done.toFloat() / total },
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+
+        Text(
+          text = if (total == null) {
+            stringResource(R.string.browser_operation_preparing)
+          } else {
+            pluralStringResource(R.plurals.browser_operation_progress, total, operation.progress.done, total)
+          },
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    },
+    confirmButton = {
+      TextButton(onClick = onCancel) {
+        Text(stringResource(R.string.action_cancel))
+      }
+    },
+  )
+}
+
+@Composable
+fun BrowserMessage.text(): String = when (this) {
+  is BrowserMessage.RefreshFailed -> failure.text()
+  is BrowserMessage.OperationFailed -> failure.text()
+  is BrowserMessage.Deleted -> pluralStringResource(R.plurals.browser_deleted, count, count)
+  is BrowserMessage.Moved -> pluralStringResource(R.plurals.browser_moved, count, count)
+  is BrowserMessage.Renamed -> stringResource(R.string.browser_renamed, name)
+  is BrowserMessage.FolderCreated -> stringResource(R.string.browser_folder_created, name)
+}
+
+private val OperationKind.label: Int
+  get() = when (this) {
+    OperationKind.Delete -> R.string.browser_operation_delete
+    OperationKind.Move -> R.string.browser_operation_move
+    OperationKind.Rename -> R.string.browser_operation_rename
+  }
+
+private val NameError.message: Int
+  get() = when (this) {
+    NameError.Required -> R.string.error_required
+    NameError.Slash -> R.string.error_name_slash
+    NameError.Reserved -> R.string.error_name_reserved
+  }
