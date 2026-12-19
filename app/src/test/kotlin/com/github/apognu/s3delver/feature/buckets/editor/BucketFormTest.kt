@@ -9,7 +9,7 @@ class BucketFormTest {
     endpoint = "s3.dev.lan:7070",
     accessKey = "key",
     secretKey = "secret",
-    bucket = "photos",
+    buckets = listOf("photos"),
   )
 
   @Test
@@ -19,7 +19,7 @@ class BucketFormTest {
 
   @Test
   fun `reports required and invalid fields`() {
-    val errors = BucketForm(endpoint = "ftp://nope", region = " ", bucket = "a/b").validate()
+    val errors = BucketForm(endpoint = "ftp://nope", region = " ", buckets = listOf("ok", "a/b")).validate()
 
     assertEquals(
       mapOf(
@@ -34,19 +34,48 @@ class BucketFormTest {
   }
 
   @Test
+  fun `requires at least one bucket`() {
+    assertEquals(mapOf(FormField.Bucket to FormError.Required), valid.copy(buckets = emptyList()).validate())
+  }
+
+  @Test
   fun `connection validation ignores the bucket`() {
-    assertTrue(valid.copy(bucket = "").validate(CONNECTION_FIELDS).isEmpty())
+    assertTrue(valid.copy(buckets = emptyList()).validate(CONNECTION_FIELDS).isEmpty())
   }
 
   @Test
   fun `converts to a normalized bucket`() {
-    val bucket = valid.copy(displayName = "  ", rootPrefix = "/archive", accessKey = " key ").toBucket(id = 3)
+    val bucket = valid.copy(displayName = "  ", rootPrefix = "/archive", accessKey = " key ").toBuckets().single()
 
-    assertEquals(3, bucket.id)
     assertEquals("photos", bucket.title)
+    assertEquals(null, bucket.label)
     assertEquals("https://s3.dev.lan:7070", bucket.connection.endpoint)
     assertEquals("key", bucket.connection.accessKey)
     assertEquals("archive/", bucket.rootPrefix)
-    assertEquals(bucket, bucket.toForm().toBucket(id = 3))
+    assertEquals(listOf(bucket), listOf(bucket).toForm()?.toBuckets())
+  }
+
+  @Test
+  fun `single bucket is titled by its display name`() {
+    val bucket = valid.copy(displayName = "Photos").toBuckets().single()
+
+    assertEquals("Photos", bucket.title)
+    assertEquals("photos", bucket.label)
+  }
+
+  @Test
+  fun `shared buckets are titled by their name`() {
+    val buckets = valid.copy(displayName = "Archives", buckets = listOf("photos", "backups")).toBuckets()
+
+    assertEquals(listOf("photos", "backups"), buckets.map { it.title })
+    assertEquals(listOf(null, null), buckets.map { it.label })
+    assertEquals(1, buckets.map { it.connection }.distinct().size)
+    assertEquals(listOf("photos", "backups"), buckets.toForm()?.buckets)
+  }
+
+  @Test
+  fun `splits names on commas and whitespace`() {
+    assertEquals(listOf("a", "b", "c"), splitBucketNames(" a, b ,,c "))
+    assertTrue(splitBucketNames(" , ").isEmpty())
   }
 }

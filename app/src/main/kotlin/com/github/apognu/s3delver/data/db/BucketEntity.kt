@@ -2,11 +2,13 @@ package com.github.apognu.s3delver.data.db
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "buckets")
+@Entity(tableName = "buckets", indices = [Index("config_id")])
 data class BucketEntity(
   @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  @ColumnInfo(name = "config_id", defaultValue = "0") val configId: Long = 0,
   @ColumnInfo(name = "display_name") val displayName: String,
   val endpoint: String,
   val region: String,

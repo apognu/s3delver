@@ -1,8 +1,10 @@
 package com.github.apognu.s3delver.feature.buckets.editor
 
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -15,6 +17,8 @@ class BucketEditorFields {
   val bucket = TextFieldState()
   val rootPrefix = TextFieldState()
 
+  val buckets = mutableStateListOf<String>()
+
   var pathStyle by mutableStateOf(true)
 
   val validated: Map<FormField, TextFieldState> = mapOf(
@@ -25,13 +29,30 @@ class BucketEditorFields {
     FormField.Bucket to bucket,
   )
 
+  // Names still being typed count as added, so saving does not silently drop them.
+  val allBuckets: List<String>
+    get() = (buckets + splitBucketNames(bucket.text.toString())).distinct()
+
+  fun commitBucket(): Boolean {
+    val names = splitBucketNames(bucket.text.toString())
+
+    if (names.isEmpty() || names.any { !isValidBucketName(it) }) {
+      return false
+    }
+
+    names.filterNot { it in buckets }.forEach { buckets.add(it) }
+    bucket.clearText()
+
+    return true
+  }
+
   fun toForm(): BucketForm = BucketForm(
     displayName = displayName.text.toString(),
     endpoint = endpoint.text.toString(),
     region = region.text.toString(),
     accessKey = accessKey.text.toString(),
     secretKey = secretKey.text.toString(),
-    bucket = bucket.text.toString(),
+    buckets = allBuckets,
     pathStyle = pathStyle,
     rootPrefix = rootPrefix.text.toString(),
   )
@@ -42,8 +63,11 @@ class BucketEditorFields {
     region.setTextAndPlaceCursorAtEnd(form.region)
     accessKey.setTextAndPlaceCursorAtEnd(form.accessKey)
     secretKey.setTextAndPlaceCursorAtEnd(form.secretKey)
-    bucket.setTextAndPlaceCursorAtEnd(form.bucket)
+    bucket.clearText()
     rootPrefix.setTextAndPlaceCursorAtEnd(form.rootPrefix)
     pathStyle = form.pathStyle
+
+    buckets.clear()
+    buckets.addAll(form.buckets)
   }
 }

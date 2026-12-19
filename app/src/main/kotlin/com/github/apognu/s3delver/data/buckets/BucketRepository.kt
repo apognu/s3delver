@@ -1,6 +1,8 @@
 package com.github.apognu.s3delver.data.buckets
 
+import androidx.room.withTransaction
 import com.github.apognu.s3delver.data.crypto.SecretCipher
+import com.github.apognu.s3delver.data.db.AppDatabase
 import com.github.apognu.s3delver.data.db.BucketDao
 import com.github.apognu.s3delver.data.db.BucketEntity
 import com.github.apognu.s3delver.data.s3.S3Connection
@@ -16,6 +18,7 @@ import kotlinx.coroutines.withContext
 
 @Singleton
 class BucketRepository @Inject constructor(
+  private val database: AppDatabase,
   private val dao: BucketDao,
   private val cipher: SecretCipher,
 ) {
@@ -23,32 +26,57 @@ class BucketRepository @Inject constructor(
 
   fun observeAll(): Flow<List<Bucket>> =
     dao.observeAll()
-      .map { entities -> entities.map { it.toBucket() } }
+      .map { it.toBuckets() }
       .onEach { buckets -> buckets.forEach { cache[it.id] = it } }
       .flowOn(Dispatchers.Default)
 
   // Lets screens render bucket details on their first frame instead of popping them in after a query.
   fun peek(id: Long): Bucket? = cache[id]
 
-  suspend fun get(id: Long): Bucket? = withContext(Dispatchers.Default) {
-    dao.get(id)?.toBucket()?.also { cache[id] = it }
+  suspend fun get(id: Long): Bucket? = configOf(id).find { it.id == id }?.also { cache[id] = it }
+
+  suspend fun configOf(id: Long): List<Bucket> = withContext(Dispatchers.Default) {
+    dao.get(id)?.let { dao.config(it.configId).toBuckets() }.orEmpty()
   }
 
-  suspend fun save(bucket: Bucket): Long = withContext(Dispatchers.Default) {
-    val createdAt = dao.get(bucket.id)?.createdAt ?: System.currentTimeMillis()
-    val id = dao.upsert(bucket.toEntity(createdAt))
+  // Buckets keep their row when their name stays in the configuration, so their transfers survive the edit.
+  suspend fun saveConfig(configId: Long, buckets: List<Bucket>) = withContext(Dispatchers.Default) {
+    database.withTransaction {
+      val existing = if (configId == 0L) emptyMap() else dao.config(configId).associateBy { it.bucket }
+      val names = buckets.map { it.name }.toSet()
+      val now = System.currentTimeMillis()
 
-    cache.remove(bucket.id)
+      val entities = buckets.mapIndexed { index, bucket ->
+        val current = existing[bucket.name]
 
-    if (id == -1L) bucket.id else id
+        bucket.toEntity(id = current?.id ?: 0, configId = configId, createdAt = current?.createdAt ?: (now + index))
+      }
+
+      dao.delete(existing.values.filter { it.bucket !in names }.map { it.id })
+      dao.update(entities.filter { it.id != 0L })
+
+      val inserted = entities.filter { it.id == 0L }.map { dao.insert(it) }
+
+      if (configId == 0L && inserted.isNotEmpty()) {
+        dao.assignConfig(inserted, inserted.first())
+      }
+    }
+
+    cache.clear()
   }
 
   suspend fun delete(id: Long) {
-    cache.remove(id)
-    dao.delete(id)
+    dao.delete(listOf(id))
+    cache.clear()
   }
 
-  private fun BucketEntity.toBucket() = Bucket(
+  private fun List<BucketEntity>.toBuckets(): List<Bucket> {
+    val sizes = groupingBy { it.configId }.eachCount()
+
+    return map { it.toBucket(shared = sizes.getValue(it.configId) > 1) }
+  }
+
+  private fun BucketEntity.toBucket(shared: Boolean) = Bucket(
     id = id,
     displayName = displayName,
     connection = S3Connection(
@@ -60,10 +88,13 @@ class BucketRepository @Inject constructor(
     ),
     name = bucket,
     rootPrefix = rootPrefix,
+    configId = configId,
+    shared = shared,
   )
 
-  private fun Bucket.toEntity(createdAt: Long) = BucketEntity(
+  private fun Bucket.toEntity(id: Long, configId: Long, createdAt: Long) = BucketEntity(
     id = id,
+    configId = configId,
     displayName = displayName,
     endpoint = connection.endpoint,
     region = connection.region,

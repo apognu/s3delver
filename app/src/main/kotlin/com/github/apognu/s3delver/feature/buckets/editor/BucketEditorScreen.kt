@@ -64,7 +64,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.InputChipDefaults
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -101,7 +110,9 @@ fun BucketEditorScreen(
     onBack = onBack,
     onTest = viewModel::testConnection,
     onDiscover = viewModel::discoverBuckets,
-    onSelectBucket = viewModel::selectDiscoveredBucket,
+    onSelectBuckets = viewModel::selectDiscoveredBuckets,
+    onAddBucket = viewModel::addBucket,
+    onRemoveBucket = viewModel::removeBucket,
     onSave = viewModel::save,
   )
 }
@@ -114,7 +125,9 @@ private fun BucketEditorContent(
   onBack: () -> Unit,
   onTest: () -> Unit,
   onDiscover: () -> Unit,
-  onSelectBucket: (String?) -> Unit,
+  onSelectBuckets: (List<String>?) -> Unit,
+  onAddBucket: () -> Unit,
+  onRemoveBucket: (String) -> Unit,
   onSave: () -> Unit,
 ) {
   val title = when (state.mode) {
@@ -154,6 +167,8 @@ private fun BucketEditorContent(
         fields = fields,
         onTest = onTest,
         onDiscover = onDiscover,
+        onAddBucket = onAddBucket,
+        onRemoveBucket = onRemoveBucket,
         onSave = onSave,
         modifier = Modifier
           .fillMaxSize()
@@ -165,7 +180,7 @@ private fun BucketEditorContent(
   }
 
   state.discoveredBuckets?.let { buckets ->
-    DiscoveredBucketsSheet(buckets = buckets, onSelect = onSelectBucket)
+    DiscoveredBucketsSheet(buckets = buckets, initial = fields.buckets, onSelect = onSelectBuckets)
   }
 }
 
@@ -176,6 +191,8 @@ private fun BucketFormFields(
   fields: BucketEditorFields,
   onTest: () -> Unit,
   onDiscover: () -> Unit,
+  onAddBucket: () -> Unit,
+  onRemoveBucket: (String) -> Unit,
   onSave: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -248,20 +265,60 @@ private fun BucketFormFields(
 
     SectionHeader(R.string.bucket_editor_section_bucket)
 
+    val multiple = fields.allBuckets.size > 1
+
     FormTextField(
       state = fields.bucket,
       label = R.string.bucket_editor_bucket,
       error = state.errors[FormField.Bucket],
+      supporting = if (multiple) R.string.bucket_editor_bucket_multiple else R.string.bucket_editor_bucket_supporting,
+      onKeyboardAction = { performDefaultAction ->
+        if (fields.bucket.text.isBlank()) performDefaultAction() else onAddBucket()
+      },
       trailingIcon = {
-        if (state.probe == ProbeStatus.Discovering) {
-          CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-        } else {
-          IconButton(onClick = onDiscover, enabled = !state.probing) {
-            Icon(Icons.Rounded.TravelExplore, contentDescription = stringResource(R.string.bucket_editor_discover))
+        Row {
+          if (fields.bucket.text.isNotBlank()) {
+            IconButton(onClick = onAddBucket) {
+              Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.bucket_editor_add_bucket))
+            }
+          }
+
+          if (state.probe == ProbeStatus.Discovering) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+              CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            }
+          } else {
+            IconButton(onClick = onDiscover, enabled = !state.probing) {
+              Icon(Icons.Rounded.TravelExplore, contentDescription = stringResource(R.string.bucket_editor_discover))
+            }
           }
         }
       },
     )
+
+    AnimatedVisibility(
+      visible = fields.buckets.isNotEmpty(),
+      enter = fadeIn() + expandVertically(),
+      exit = fadeOut() + shrinkVertically(),
+    ) {
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        fields.buckets.forEach { name ->
+          InputChip(
+            selected = false,
+            onClick = { onRemoveBucket(name) },
+            label = { Text(name) },
+            leadingIcon = { Icon(Icons.Rounded.Inventory2, contentDescription = null, modifier = Modifier.size(InputChipDefaults.AvatarSize)) },
+            trailingIcon = {
+              Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(R.string.bucket_editor_remove_bucket, name),
+                modifier = Modifier.size(InputChipDefaults.IconSize),
+              )
+            },
+          )
+        }
+      }
+    }
 
     FormTextField(
       state = fields.rootPrefix,
@@ -272,7 +329,11 @@ private fun BucketFormFields(
     FormTextField(
       state = fields.displayName,
       label = R.string.bucket_editor_display_name,
-      supporting = R.string.bucket_editor_display_name_supporting,
+      supportingText = if (multiple) {
+        stringResource(R.string.bucket_editor_display_name_multiple)
+      } else {
+        stringResource(R.string.bucket_editor_display_name_supporting)
+      },
       capitalization = KeyboardCapitalization.Sentences,
       imeAction = ImeAction.Done,
       onKeyboardAction = { onSave() },
@@ -302,17 +363,17 @@ private fun BucketFormFields(
       exit = fadeOut() + shrinkVertically(),
     ) {
       when (val probe = state.probe) {
-        ProbeStatus.Succeeded -> ProbeCard(
+        is ProbeStatus.Succeeded -> ProbeCard(
           icon = Icons.Rounded.CheckCircle,
           title = stringResource(R.string.bucket_editor_test_success),
-          body = stringResource(R.string.bucket_editor_test_success_body),
+          body = pluralStringResource(R.plurals.bucket_editor_test_success_body, probe.count, probe.count),
           success = true,
         )
 
         is ProbeStatus.Failed -> ProbeCard(
           icon = Icons.Rounded.ErrorOutline,
           title = stringResource(R.string.bucket_editor_test_failure),
-          body = probe.failure.text(),
+          body = probe.bucket?.let { stringResource(R.string.bucket_editor_test_failure_bucket, it, probe.failure.text()) } ?: probe.failure.text(),
           success = false,
         )
 
@@ -341,19 +402,20 @@ private fun FormTextField(
   error: FormError? = null,
   placeholder: Int? = null,
   supporting: Int? = null,
+  supportingText: String? = supporting?.let { stringResource(it) },
   keyboardType: KeyboardType = KeyboardType.Ascii,
   capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
   imeAction: ImeAction = ImeAction.Next,
   onKeyboardAction: KeyboardActionHandler? = null,
   trailingIcon: (@Composable () -> Unit)? = null,
 ) {
-  val supportingText = error?.let { errorText(it) } ?: supporting?.let { stringResource(it) }
+  val supportingLine = error?.let { errorText(it) } ?: supportingText
 
   OutlinedTextField(
     state = state,
     label = { Text(stringResource(label)) },
     placeholder = placeholder?.let { { Text(stringResource(it)) } },
-    supportingText = supportingText?.let { { Text(it) } },
+    supportingText = supportingLine?.let { { Text(it) } },
     isError = error != null,
     lineLimits = TextFieldLineLimits.SingleLine,
     trailingIcon = trailingIcon,
@@ -403,7 +465,9 @@ private fun ProbeCard(icon: ImageVector, title: String, body: String, success: B
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DiscoveredBucketsSheet(buckets: List<String>, onSelect: (String?) -> Unit) {
+private fun DiscoveredBucketsSheet(buckets: List<String>, initial: List<String>, onSelect: (List<String>?) -> Unit) {
+  var selected by remember { mutableStateOf(initial.filter { it in buckets }.toSet()) }
+
   ModalBottomSheet(onDismissRequest = { onSelect(null) }) {
     Text(
       text = stringResource(R.string.bucket_editor_discover_title),
@@ -419,14 +483,33 @@ private fun DiscoveredBucketsSheet(buckets: List<String>, onSelect: (String?) ->
         modifier = Modifier.padding(24.dp),
       )
     } else {
-      LazyColumn {
+      LazyColumn(Modifier.weight(1f, fill = false)) {
         items(buckets) { bucket ->
           ListItem(
-            onClick = { onSelect(bucket) },
-            leadingContent = { Icon(Icons.Rounded.Inventory2, contentDescription = null) },
+            checked = bucket in selected,
+            onCheckedChange = { selected = if (it) selected + bucket else selected - bucket },
+            leadingContent = { Checkbox(checked = bucket in selected, onCheckedChange = null) },
+            colors = ListItemDefaults.colors(
+              containerColor = Color.Transparent,
+              selectedContainerColor = Color.Transparent,
+              selectedContentColor = MaterialTheme.colorScheme.onSurface,
+            ),
           ) {
             Text(bucket)
           }
+        }
+      }
+
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+      ) {
+        TextButton(onClick = { onSelect(null) }) {
+          Text(stringResource(R.string.action_cancel))
+        }
+
+        Button(onClick = { onSelect(buckets.filter { it in selected }) }) {
+          Text(stringResource(R.string.action_done))
         }
       }
     }
@@ -440,6 +523,7 @@ private fun BucketEditorPreview() {
     BucketEditorFields().apply {
       endpoint.setTextAndPlaceCursorAtEnd("http://s3.dev.lan:7070")
       accessKey.setTextAndPlaceCursorAtEnd("s3delver")
+      buckets.addAll(listOf("photos", "backups"))
     }
   }
 
@@ -454,7 +538,9 @@ private fun BucketEditorPreview() {
       onBack = {},
       onTest = {},
       onDiscover = {},
-      onSelectBucket = {},
+      onSelectBuckets = {},
+      onAddBucket = {},
+      onRemoveBucket = {},
       onSave = {},
     )
   }

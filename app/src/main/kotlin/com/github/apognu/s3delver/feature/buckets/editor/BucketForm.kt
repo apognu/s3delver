@@ -13,7 +13,7 @@ data class BucketForm(
   val region: String = DEFAULT_REGION,
   val accessKey: String = "",
   val secretKey: String = "",
-  val bucket: String = "",
+  val buckets: List<String> = emptyList(),
   val pathStyle: Boolean = true,
   val rootPrefix: String = "",
 )
@@ -50,8 +50,18 @@ fun BucketForm.validate(fields: Set<FormField> = ALL_FIELDS): Map<FormField, For
   check(FormField.Region, region)
   check(FormField.AccessKey, accessKey)
   check(FormField.SecretKey, secretKey)
-  check(FormField.Bucket, bucket) { if (it.any { char -> char == '/' || char.isWhitespace() }) FormError.InvalidBucket else null }
+  if (FormField.Bucket in fields) {
+    when {
+      buckets.isEmpty() -> put(FormField.Bucket, FormError.Required)
+      buckets.any { !isValidBucketName(it) } -> put(FormField.Bucket, FormError.InvalidBucket)
+    }
+  }
 }
+
+fun isValidBucketName(name: String): Boolean = name.isNotEmpty() && name.none { it == '/' || it.isWhitespace() }
+
+// S3 bucket names cannot contain commas or whitespace, so either safely separates several names typed or pasted at once.
+fun splitBucketNames(input: String): List<String> = input.split(',', ' ', '\n', '\t').map { it.trim() }.filter { it.isNotEmpty() }
 
 fun BucketForm.toConnection(): S3Connection = S3Connection(
   endpoint = Endpoint.normalize(endpoint).orEmpty(),
@@ -61,21 +71,30 @@ fun BucketForm.toConnection(): S3Connection = S3Connection(
   pathStyle = pathStyle,
 )
 
-fun BucketForm.toBucket(id: Long): Bucket = Bucket(
-  id = id,
-  displayName = displayName.trim(),
-  connection = toConnection(),
-  name = bucket.trim(),
-  rootPrefix = Prefix.normalize(rootPrefix),
-)
+fun BucketForm.toBuckets(): List<Bucket> {
+  val connection = toConnection()
+  val prefix = Prefix.normalize(rootPrefix)
 
-fun Bucket.toForm(): BucketForm = BucketForm(
-  displayName = displayName,
-  endpoint = connection.endpoint,
-  region = connection.region,
-  accessKey = connection.accessKey,
-  secretKey = connection.secretKey,
-  bucket = name,
-  pathStyle = connection.pathStyle,
-  rootPrefix = rootPrefix,
-)
+  return buckets.map { name ->
+    Bucket(
+      displayName = displayName.trim(),
+      connection = connection,
+      name = name,
+      rootPrefix = prefix,
+      shared = buckets.size > 1,
+    )
+  }
+}
+
+fun List<Bucket>.toForm(): BucketForm? = firstOrNull()?.let { bucket ->
+  BucketForm(
+    displayName = bucket.displayName,
+    endpoint = bucket.connection.endpoint,
+    region = bucket.connection.region,
+    accessKey = bucket.connection.accessKey,
+    secretKey = bucket.connection.secretKey,
+    buckets = map { it.name },
+    pathStyle = bucket.connection.pathStyle,
+    rootPrefix = bucket.rootPrefix,
+  )
+}

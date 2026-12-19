@@ -1,6 +1,5 @@
 package com.github.apognu.s3delver.feature.buckets.editor
 
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,8 +30,8 @@ sealed interface ProbeStatus {
   data object Idle : ProbeStatus
   data object Testing : ProbeStatus
   data object Discovering : ProbeStatus
-  data object Succeeded : ProbeStatus
-  data class Failed(val failure: S3Failure) : ProbeStatus
+  data class Succeeded(val count: Int) : ProbeStatus
+  data class Failed(val failure: S3Failure, val bucket: String? = null) : ProbeStatus
 }
 
 data class BucketEditorState(
@@ -65,8 +64,7 @@ class BucketEditorViewModel @AssistedInject constructor(
     else -> EditorMode.Edit
   }
 
-  private val savedId = if (mode == EditorMode.Edit) route.bucketId ?: 0 else 0
-
+  private var configId = 0L
   private var probeJob: Job? = null
 
   val fields = BucketEditorFields()
@@ -77,7 +75,19 @@ class BucketEditorViewModel @AssistedInject constructor(
   init {
     route.bucketId?.let { id ->
       viewModelScope.launch {
-        repository.get(id)?.let { fields.load(it.toForm()) }
+        val config = repository.configOf(id)
+
+        val buckets = if (mode == EditorMode.Duplicate) {
+          config.filter { it.id == id }.map { if (it.shared) it.copy(displayName = "") else it }
+        } else {
+          config
+        }
+
+        if (mode == EditorMode.Edit) {
+          configId = config.firstOrNull()?.configId ?: 0
+        }
+
+        buckets.toForm()?.let(fields::load)
 
         state = state.copy(loading = false)
       }
@@ -90,8 +100,22 @@ class BucketEditorViewModel @AssistedInject constructor(
     }
 
     viewModelScope.launch {
+      snapshotFlow { fields.buckets.toList() }.drop(1).collect { onEdited(FormField.Bucket) }
+    }
+
+    viewModelScope.launch {
       snapshotFlow { fields.toForm() }.drop(1).collect { onEdited(null) }
     }
+  }
+
+  fun addBucket() {
+    if (!fields.commitBucket()) {
+      state = state.copy(errors = state.errors + (FormField.Bucket to FormError.InvalidBucket))
+    }
+  }
+
+  fun removeBucket(name: String) {
+    fields.buckets.remove(name)
   }
 
   fun testConnection() {
@@ -100,16 +124,15 @@ class BucketEditorViewModel @AssistedInject constructor(
     }
 
     val form = fields.toForm()
+    val connection = form.toConnection()
+    val prefix = Prefix.normalize(form.rootPrefix)
 
     runProbe(ProbeStatus.Testing) {
-      val result = probe.test(form.toConnection(), form.bucket.trim(), Prefix.normalize(form.rootPrefix))
+      val failure = form.buckets.firstNotNullOfOrNull { bucket ->
+        (probe.test(connection, bucket, prefix) as? S3Result.Failure)?.let { ProbeStatus.Failed(it.failure, bucket.takeIf { form.buckets.size > 1 }) }
+      }
 
-      state = state.copy(
-        probe = when (result) {
-          is S3Result.Success -> ProbeStatus.Succeeded
-          is S3Result.Failure -> ProbeStatus.Failed(result.failure)
-        },
-      )
+      state = state.copy(probe = failure ?: ProbeStatus.Succeeded(form.buckets.size))
     }
   }
 
@@ -128,10 +151,19 @@ class BucketEditorViewModel @AssistedInject constructor(
     }
   }
 
-  fun selectDiscoveredBucket(name: String?) {
+  fun selectDiscoveredBuckets(selected: List<String>?) {
+    val discovered = state.discoveredBuckets.orEmpty().toSet()
+
     state = state.copy(discoveredBuckets = null)
 
-    name?.let { fields.bucket.setTextAndPlaceCursorAtEnd(it) }
+    if (selected == null) {
+      return
+    }
+
+    val kept = fields.buckets.filter { it !in discovered || it in selected }
+
+    fields.buckets.clear()
+    fields.buckets.addAll(kept + selected.filterNot { it in kept })
   }
 
   fun save() {
@@ -139,12 +171,12 @@ class BucketEditorViewModel @AssistedInject constructor(
       return
     }
 
-    val bucket = fields.toForm().toBucket(savedId)
+    val buckets = fields.toForm().toBuckets()
 
     state = state.copy(saving = true)
 
     viewModelScope.launch {
-      repository.save(bucket)
+      repository.saveConfig(configId, buckets)
 
       state = state.copy(saving = false, saved = true)
     }

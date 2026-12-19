@@ -138,16 +138,33 @@ private fun BucketListContent(
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         modifier = Modifier.fillMaxSize(),
       ) {
-        itemsIndexed(state.buckets, key = { _, bucket -> bucket.id }) { index, bucket ->
-          BucketItem(
-            bucket = bucket,
-            shapes = ListItemDefaults.segmentedShapes(index, state.buckets.size),
-            onClick = { onOpenBucket(bucket) },
-            onEdit = { onEditBucket(bucket) },
-            onDuplicate = { onDuplicateBucket(bucket) },
-            onDelete = { pendingDeletionId = bucket.id },
-            modifier = Modifier.animateItem(),
-          )
+        state.groups.forEachIndexed { groupIndex, group ->
+          group.title?.let { title ->
+            item(key = "header-${group.key}") {
+              Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                  .animateItem()
+                  .padding(start = 16.dp, end = 16.dp, top = if (groupIndex == 0) 0.dp else 16.dp, bottom = 8.dp),
+              )
+            }
+          }
+
+          itemsIndexed(group.buckets, key = { _, bucket -> bucket.id }) { index, bucket ->
+            BucketItem(
+              bucket = bucket,
+              shapes = ListItemDefaults.segmentedShapes(index, group.buckets.size),
+              onClick = { onOpenBucket(bucket) },
+              onEdit = { onEditBucket(bucket) },
+              onDuplicate = { onDuplicateBucket(bucket) },
+              onDelete = { pendingDeletionId = bucket.id },
+              modifier = Modifier.animateItem(),
+            )
+          }
         }
       }
     }
@@ -158,7 +175,7 @@ private fun BucketListContent(
       onDismissRequest = { pendingDeletionId = null },
       icon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
       title = { Text(stringResource(R.string.buckets_delete_title, bucket.title)) },
-      text = { Text(stringResource(R.string.buckets_delete_body)) },
+      text = { Text(stringResource(if (bucket.shared) R.string.buckets_delete_shared_body else R.string.buckets_delete_body)) },
       confirmButton = {
         TextButton(
           onClick = {
@@ -212,10 +229,7 @@ private fun BucketItem(
       }
     },
     supportingContent = {
-      val details = listOfNotNull(
-        bucket.name.takeIf { it != bucket.title },
-        Endpoint.host(bucket.connection.endpoint),
-      )
+      val details = listOfNotNull(bucket.label, Endpoint.host(bucket.connection.endpoint))
 
       Text(details.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
     },
@@ -333,8 +347,9 @@ private fun BucketListPreview() {
         loading = false,
         buckets = listOf(
           Bucket(1, "Photos", connection, "photos", ""),
-          Bucket(2, "", connection, "backups", ""),
-          Bucket(3, "Website", connection.copy(endpoint = "https://s3.fr-par.scw.cloud"), "www-assets", "public/"),
+          Bucket(2, "Archives", connection, "backups", "", configId = 2, shared = true),
+          Bucket(4, "Archives", connection, "logs", "", configId = 2, shared = true),
+          Bucket(3, "Website", connection.copy(endpoint = "https://s3.fr-par.scw.cloud"), "www-assets", "public/", configId = 3),
         ),
       ),
       onAddBucket = {},

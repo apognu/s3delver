@@ -2,6 +2,7 @@
     <string name="app_name">S3 Delver</string>
 
     <string name="action_back">Back</string>
+    <string name="action_done">Done</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_delete">Delete</string>
     <string name="action_edit">Edit</string>
@@ -15,6 +16,7 @@
     <string name="buckets_empty_body">Add an S3-compatible bucket to start browsing its contents.</string>
     <string name="buckets_delete_title">Delete “%1$s”?</string>
     <string name="buckets_delete_body">Its connection settings and credentials will be removed from this device. Objects in the bucket are not affected.</string>
+    <string name="buckets_delete_shared_body">It will be removed from this device. The other buckets sharing its settings are kept, and objects in the bucket are not affected.</string>
 
     <string name="bucket_editor_new_title">New bucket</string>
     <string name="bucket_editor_edit_title">Edit bucket</string>
@@ -33,17 +35,26 @@
     <string name="bucket_editor_secret_hide">Hide secret key</string>
     <string name="bucket_editor_bucket">Bucket name</string>
     <string name="bucket_editor_discover">Discover buckets</string>
-    <string name="bucket_editor_discover_title">Choose a bucket</string>
+    <string name="bucket_editor_bucket_supporting">Separate names with commas to add several buckets sharing these settings</string>
+    <string name="bucket_editor_bucket_multiple">These buckets share the same settings and are listed together</string>
+    <string name="bucket_editor_add_bucket">Add bucket</string>
+    <string name="bucket_editor_remove_bucket">Remove %1$s</string>
+    <string name="bucket_editor_discover_title">Choose buckets</string>
     <string name="bucket_editor_discover_empty">These credentials cannot see any bucket. Type its name instead.</string>
     <string name="bucket_editor_root_prefix">Root prefix</string>
     <string name="bucket_editor_root_prefix_supporting">Optional, start browsing from this folder</string>
     <string name="bucket_editor_display_name">Display name</string>
+    <string name="bucket_editor_display_name_multiple">Optional, titles the section listing these buckets</string>
     <string name="bucket_editor_display_name_supporting">Optional, defaults to the bucket name</string>
     <string name="bucket_editor_test">Test connection</string>
     <string name="bucket_editor_testing">Connecting…</string>
     <string name="bucket_editor_test_success">Connection successful</string>
-    <string name="bucket_editor_test_success_body">The bucket is reachable and can be listed with these credentials.</string>
+    <plurals name="bucket_editor_test_success_body">
+        <item quantity="one">The bucket is reachable and can be listed with these credentials.</item>
+        <item quantity="other">All %1$d buckets are reachable and can be listed with these credentials.</item>
+    </plurals>
     <string name="bucket_editor_test_failure">Connection failed</string>
+    <string name="bucket_editor_test_failure_bucket">“%1$s”: %2$s</string>
 
     <string name="error_required">Required</string>
     <string name="error_invalid_endpoint">Enter a valid http:// or https:// URL</string>
