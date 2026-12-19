@@ -1,7 +1,10 @@
 package com.github.apognu.s3delver.feature.browser
 
-import android.text.format.DateUtils
-import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,6 +35,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -107,8 +112,20 @@ fun BrowserScreen(
 
   BrowserContent(
     state = state,
+    searchQuery = viewModel.searchQuery,
     onBack = onBack,
-    onOpenFolder = onOpenFolder,
+    onOpenFolder = { path ->
+      viewModel.closeDetails()
+      viewModel.closeSearch()
+      onOpenFolder(path)
+    },
+    onOpenFile = viewModel::openDetails,
+    onCloseDetails = viewModel::closeDetails,
+    onRetryDetails = viewModel::retryDetails,
+    onOpenSearch = viewModel::openSearch,
+    onCloseSearch = viewModel::closeSearch,
+    onRecursiveSearch = viewModel::setRecursiveSearch,
+    onStopSearch = viewModel::stopSearch,
     onRefresh = viewModel::refresh,
     onRetry = viewModel::retry,
     onLoadMore = viewModel::loadMore,
@@ -121,8 +138,16 @@ fun BrowserScreen(
 @Composable
 private fun BrowserContent(
   state: BrowserState,
+  searchQuery: TextFieldState,
   onBack: () -> Unit,
   onOpenFolder: (String) -> Unit,
+  onOpenFile: (S3File) -> Unit,
+  onCloseDetails: () -> Unit,
+  onRetryDetails: () -> Unit,
+  onOpenSearch: () -> Unit,
+  onCloseSearch: () -> Unit,
+  onRecursiveSearch: (Boolean) -> Unit,
+  onStopSearch: () -> Unit,
   onRefresh: () -> Unit,
   onRetry: () -> Unit,
   onLoadMore: () -> Unit,
@@ -139,16 +164,39 @@ private fun BrowserContent(
     }
   }
 
+  val folderTitle = if (state.path.isEmpty()) state.bucket?.title.orEmpty() else ObjectPath.name(state.path)
+  val searching = state.search.active && state.search.query.isNotEmpty()
+
+  BackHandler(enabled = state.search.active, onBack = onCloseSearch)
+
   Scaffold(
     topBar = {
       Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
-        BrowserTopBar(state = state, onBack = onBack, onSort = onSort)
+        AnimatedContent(
+          targetState = state.search.active,
+          transitionSpec = { fadeIn() togetherWith fadeOut() },
+          label = "top-bar",
+        ) { active ->
+          if (active) {
+            SearchTopBar(
+              query = searchQuery,
+              folderTitle = folderTitle,
+              search = state.search,
+              onClose = onCloseSearch,
+              onRecursiveChange = onRecursiveSearch,
+            )
+          } else {
+            Column {
+              BrowserTopBar(state = state, onBack = onBack, onSearch = onOpenSearch, onSort = onSort)
 
-        Breadcrumbs(
-          bucketTitle = state.bucket?.title.orEmpty(),
-          path = state.path,
-          onOpenFolder = onOpenFolder,
-        )
+              Breadcrumbs(
+                bucketTitle = state.bucket?.title.orEmpty(),
+                path = state.path,
+                onOpenFolder = onOpenFolder,
+              )
+            }
+          }
+        }
       }
     },
     snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -159,7 +207,7 @@ private fun BrowserContent(
       isRefreshing = state.refreshing,
       onRefresh = onRefresh,
       state = pullState,
-      enabled = !state.loading,
+      enabled = !state.loading && !state.search.active,
       modifier = Modifier
         .fillMaxSize()
         .padding(top = padding.calculateTopPadding()),
@@ -175,6 +223,14 @@ private fun BrowserContent(
 
       when {
         state.loading -> LoadingIndicator(Modifier.align(Alignment.Center))
+
+        searching -> SearchResults(
+          state = state,
+          bottomPadding = padding.calculateBottomPadding(),
+          onOpenFolder = onOpenFolder,
+          onOpenFile = onOpenFile,
+          onStop = onStopSearch,
+        )
 
         error != null -> Placeholder(
           icon = Icons.Rounded.CloudOff,
@@ -202,10 +258,22 @@ private fun BrowserContent(
           state = state,
           bottomPadding = padding.calculateBottomPadding(),
           onOpenFolder = onOpenFolder,
+          onOpenFile = onOpenFile,
           onLoadMore = onLoadMore,
         )
       }
     }
+  }
+
+  state.details?.let { details ->
+    ObjectDetailsSheet(
+      state = details,
+      bucketTitle = state.bucket?.title.orEmpty(),
+      currentPath = state.path,
+      onRetry = onRetryDetails,
+      onShowInFolder = onOpenFolder,
+      onDismiss = onCloseDetails,
+    )
   }
 }
 
@@ -214,6 +282,7 @@ private fun BrowserContent(
 private fun BrowserTopBar(
   state: BrowserState,
   onBack: () -> Unit,
+  onSearch: () -> Unit,
   onSort: (SortOrder) -> Unit,
 ) {
   val bucket = state.bucket
@@ -242,6 +311,10 @@ private fun BrowserTopBar(
       }
     },
     actions = {
+      IconButton(onClick = onSearch) {
+        Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.browser_search))
+      }
+
       SortMenu(sort = state.sort, onSort = onSort)
     },
   )
@@ -350,6 +423,7 @@ private fun EntryList(
   state: BrowserState,
   bottomPadding: Dp,
   onOpenFolder: (String) -> Unit,
+  onOpenFile: (S3File) -> Unit,
   onLoadMore: () -> Unit,
 ) {
   val listState = rememberLazyListState()
@@ -389,7 +463,12 @@ private fun EntryList(
           modifier = Modifier.animateItem(),
         )
 
-        is S3File -> FileItem(file = entry, shapes = shapes, modifier = Modifier.animateItem())
+        is S3File -> FileItem(
+          file = entry,
+          shapes = shapes,
+          onClick = { onOpenFile(entry) },
+          modifier = Modifier.animateItem(),
+        )
       }
     }
 
@@ -424,138 +503,6 @@ private fun EntryList(
   }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun FolderItem(
-  folder: S3Folder,
-  shapes: ListItemShapes,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  ListItem(
-    onClick = onClick,
-    shapes = shapes,
-    colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    modifier = modifier,
-    leadingContent = {
-      EntryIcon(
-        icon = Icons.Rounded.Folder,
-        containerColor = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-      )
-    },
-    trailingContent = {
-      Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
-    },
-  ) {
-    Text(folder.name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-  }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun FileItem(
-  file: S3File,
-  shapes: ListItemShapes,
-  modifier: Modifier = Modifier,
-) {
-  val context = LocalContext.current
-
-  val details = listOfNotNull(
-    Formatter.formatShortFileSize(context, file.size),
-    file.lastModified?.let {
-      DateUtils.formatDateTime(
-        context,
-        it,
-        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_TIME,
-      )
-    },
-  )
-
-  ListItem(
-    shapes = shapes,
-    colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    modifier = modifier,
-    leadingContent = {
-      EntryIcon(
-        icon = fileIcon(file.path),
-        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-      )
-    },
-    supportingContent = {
-      Text(details.joinToString(" · "), maxLines = 1)
-    },
-  ) {
-    Text(file.name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-  }
-}
-
-@Composable
-private fun EntryIcon(icon: ImageVector, containerColor: Color, contentColor: Color) {
-  Box(
-    modifier = Modifier
-      .size(40.dp)
-      .clip(RoundedCornerShape(12.dp))
-      .background(containerColor),
-    contentAlignment = Alignment.Center,
-  ) {
-    Icon(icon, contentDescription = null, tint = contentColor)
-  }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun Placeholder(
-  icon: ImageVector,
-  title: String,
-  body: String,
-  containerColor: Color,
-  contentColor: Color,
-  bottomPadding: Dp,
-  action: @Composable () -> Unit = {},
-) {
-  Column(
-    modifier = Modifier
-      .fillMaxSize()
-      .verticalScroll(rememberScrollState())
-      .padding(start = 32.dp, end = 32.dp, bottom = bottomPadding),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center,
-  ) {
-    Box(
-      modifier = Modifier
-        .size(120.dp)
-        .clip(MaterialShapes.Cookie9Sided.toShape())
-        .background(containerColor),
-      contentAlignment = Alignment.Center,
-    ) {
-      Icon(icon, contentDescription = null, modifier = Modifier.size(56.dp), tint = contentColor)
-    }
-
-    Spacer(Modifier.height(24.dp))
-
-    Text(
-      text = title,
-      style = MaterialTheme.typography.headlineSmall,
-      textAlign = TextAlign.Center,
-    )
-
-    Spacer(Modifier.height(8.dp))
-
-    Text(
-      text = body,
-      style = MaterialTheme.typography.bodyLarge,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-      textAlign = TextAlign.Center,
-    )
-
-    Spacer(Modifier.height(24.dp))
-
-    action()
-  }
-}
-
 private val previewBucket = Bucket(
   id = 1,
   displayName = "Lake",
@@ -579,8 +526,16 @@ private fun BrowserPreview() {
   S3DelverTheme(dynamicColor = false) {
     BrowserContent(
       state = BrowserState(path = "warehouse/", bucket = previewBucket, entries = entries, loading = false),
+      searchQuery = TextFieldState(),
       onBack = {},
       onOpenFolder = {},
+      onOpenFile = {},
+      onCloseDetails = {},
+      onRetryDetails = {},
+      onOpenSearch = {},
+      onCloseSearch = {},
+      onRecursiveSearch = {},
+      onStopSearch = {},
       onRefresh = {},
       onRetry = {},
       onLoadMore = {},
@@ -596,8 +551,16 @@ private fun BrowserEmptyPreview() {
   S3DelverTheme(dynamicColor = false) {
     BrowserContent(
       state = BrowserState(path = "", bucket = previewBucket, loading = false),
+      searchQuery = TextFieldState(),
       onBack = {},
       onOpenFolder = {},
+      onOpenFile = {},
+      onCloseDetails = {},
+      onRetryDetails = {},
+      onOpenSearch = {},
+      onCloseSearch = {},
+      onRecursiveSearch = {},
+      onStopSearch = {},
       onRefresh = {},
       onRetry = {},
       onLoadMore = {},

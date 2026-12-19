@@ -52,6 +52,7 @@
     <string name="s3_error_invalid_credentials">The access key or secret key is incorrect.</string>
     <string name="s3_error_access_denied">Access denied. The credentials are valid but lack permission for this operation.</string>
     <string name="s3_error_bucket_not_found">This bucket does not exist on the server.</string>
+    <string name="s3_error_object_not_found">This file no longer exists.</string>
     <string name="s3_error_host_not_found">The server address could not be resolved. Check the endpoint URL.</string>
     <string name="s3_error_connection_refused">The server refused the connection. Check the endpoint URL and port.</string>
     <string name="s3_error_timeout">The server took too long to respond.</string>
@@ -69,4 +70,36 @@
     <string name="browser_empty_body">Pull down to refresh.</string>
     <string name="browser_error_title">Couldn’t load this folder</string>
     <string name="browser_load_more_failed">Couldn’t load more items</string>
+    <string name="browser_search">Search</string>
+    <string name="browser_search_placeholder">Search in “%1$s”</string>
+    <string name="browser_search_clear">Clear</string>
+    <string name="browser_search_close">Close search</string>
+    <string name="browser_search_subfolders">Include subfolders</string>
+    <string name="browser_search_stop">Stop</string>
+    <plurals name="browser_search_progress">
+        <item quantity="one">%1$d match · %2$s scanned</item>
+        <item quantity="other">%1$d matches · %2$s scanned</item>
+    </plurals>
+    <plurals name="browser_search_truncated">
+        <item quantity="one">Showing the first match. Refine your search to see more.</item>
+        <item quantity="other">Showing the first %1$d matches. Refine your search to see more.</item>
+    </plurals>
+    <string name="browser_search_empty_title">No matches</string>
+    <string name="browser_search_empty_body">Nothing here matches “%1$s”.</string>
+    <string name="browser_search_failed">Search failed</string>
+    <string name="details_size">Size</string>
+    <string name="details_size_value">%1$s (%2$s bytes)</string>
+    <string name="details_modified">Last modified</string>
+    <string name="details_content_type">Content type</string>
+    <string name="details_etag">ETag</string>
+    <string name="details_storage_class">Storage class</string>
+    <string name="details_cache_control">Cache control</string>
+    <string name="details_content_encoding">Content encoding</string>
+    <string name="details_content_disposition">Content disposition</string>
+    <string name="details_content_language">Content language</string>
+    <string name="details_version">Version</string>
+    <string name="details_encryption">Server-side encryption</string>
+    <string name="details_metadata">Metadata</string>
+    <string name="details_show_in_folder">Show in folder</string>
+    <string name="details_error_title">Couldn’t load details</string>
 </resources>

@@ -10,6 +10,7 @@ fun S3Failure.text(): String = when (this) {
   S3Failure.InvalidCredentials -> stringResource(R.string.s3_error_invalid_credentials)
   S3Failure.AccessDenied -> stringResource(R.string.s3_error_access_denied)
   S3Failure.BucketNotFound -> stringResource(R.string.s3_error_bucket_not_found)
+  S3Failure.ObjectNotFound -> stringResource(R.string.s3_error_object_not_found)
   S3Failure.HostNotFound -> stringResource(R.string.s3_error_host_not_found)
   S3Failure.ConnectionRefused -> stringResource(R.string.s3_error_connection_refused)
   S3Failure.Timeout -> stringResource(R.string.s3_error_timeout)

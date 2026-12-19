@@ -26,6 +26,10 @@ object ObjectPath {
 
   fun extension(path: String): String = name(path).substringAfterLast('.', "").lowercase()
 
+  fun parent(path: String): String = path.removeSuffix("/").substringBeforeLast('/', "").let {
+    if (it.isEmpty()) "" else "$it/"
+  }
+
   fun ancestors(path: String): List<String> =
     listOf("") + path.indices.filter { path[it] == '/' }.map { path.substring(0, it + 1) }
 }

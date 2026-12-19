@@ -14,6 +14,7 @@ sealed interface S3Failure {
   data object InvalidCredentials : S3Failure
   data object AccessDenied : S3Failure
   data object BucketNotFound : S3Failure
+  data object ObjectNotFound : S3Failure
   data object HostNotFound : S3Failure
   data object ConnectionRefused : S3Failure
   data object Timeout : S3Failure
