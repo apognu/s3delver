@@ -41,7 +41,6 @@
     <string name="bucket_editor_display_name_supporting">Optional, defaults to the bucket name</string>
     <string name="bucket_editor_test">Test connection</string>
     <string name="bucket_editor_testing">Connecting…</string>
-    <string name="bucket_editor_discovering">Listing buckets…</string>
     <string name="bucket_editor_test_success">Connection successful</string>
     <string name="bucket_editor_test_success_body">The bucket is reachable and can be listed with these credentials.</string>
     <string name="bucket_editor_test_failure">Connection failed</string>
@@ -59,4 +58,15 @@
     <string name="s3_error_tls">A secure connection could not be established. Check the certificate or try http://.</string>
     <string name="s3_error_other">Unexpected error: %1$s</string>
     <string name="s3_error_unknown">Unexpected error</string>
+
+    <string name="action_retry">Retry</string>
+    <string name="browser_sort">Sort</string>
+    <string name="browser_sort_name">Name</string>
+    <string name="browser_sort_size">Size</string>
+    <string name="browser_sort_modified">Last modified</string>
+    <string name="browser_sort_descending">Reverse order</string>
+    <string name="browser_empty_title">This folder is empty</string>
+    <string name="browser_empty_body">Pull down to refresh.</string>
+    <string name="browser_error_title">Couldn’t load this folder</string>
+    <string name="browser_load_more_failed">Couldn’t load more items</string>
 </resources>

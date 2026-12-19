@@ -19,6 +19,11 @@ class S3ClientFactory @Inject constructor() {
     }
   }
 
+  private val clients = mutableMapOf<S3Connection, S3Client>()
+
+  @Synchronized
+  fun client(connection: S3Connection): S3Client = clients.getOrPut(connection) { create(connection) }
+
   fun create(connection: S3Connection): S3Client = S3Client {
     region = connection.region
     endpointUrl = Url.parse(connection.endpoint)

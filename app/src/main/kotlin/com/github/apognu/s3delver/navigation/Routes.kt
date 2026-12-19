@@ -11,3 +11,9 @@ data class BucketEditor(
   val bucketId: Long? = null,
   val duplicate: Boolean = false,
 ) : NavKey
+
+@Serializable
+data class Browser(
+  val bucketId: Long,
+  val path: String = "",
+) : NavKey
