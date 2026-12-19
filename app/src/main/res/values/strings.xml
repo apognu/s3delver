@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">S3 Delver</string>
+
+    <string name="action_back">Back</string>
+
+    <string name="buckets_title">Buckets</string>
+    <string name="buckets_add">Add bucket</string>
+    <string name="buckets_empty_title">No buckets yet</string>
+    <string name="buckets_empty_body">Add an S3-compatible bucket to start browsing its contents.</string>
+
+    <string name="bucket_editor_new_title">New bucket</string>
+</resources>

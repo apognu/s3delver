@@ -1,0 +1,10 @@
+package com.github.apognu.s3delver.navigation
+
+import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
+
+@Serializable
+data object BucketList : NavKey
+
+@Serializable
+data class BucketEditor(val bucketId: Long? = null) : NavKey
