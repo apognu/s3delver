@@ -4,6 +4,7 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.ksp)
   alias(libs.plugins.hilt)
+  alias(libs.plugins.room)
 }
 
 android {
@@ -49,6 +50,10 @@ kotlin {
   jvmToolchain(21)
 }
 
+room {
+  schemaDirectory("$projectDir/schemas")
+}
+
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
 
@@ -73,6 +78,12 @@ dependencies {
   implementation(libs.hilt.android)
   implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
   ksp(libs.hilt.compiler)
+
+  implementation(libs.androidx.room.runtime)
+  ksp(libs.androidx.room.compiler)
+
+  implementation(libs.aws.s3)
+  implementation(libs.smithy.http.engine.okhttp)
 
   // Hilt 2.61 bundles a kotlin-metadata-jvm that cannot read Kotlin 2.5 metadata.
   annotationProcessor(libs.kotlin.metadata.jvm)

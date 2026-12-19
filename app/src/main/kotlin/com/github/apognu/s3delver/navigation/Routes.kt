@@ -7,4 +7,7 @@ import kotlinx.serialization.Serializable
 data object BucketList : NavKey
 
 @Serializable
-data class BucketEditor(val bucketId: Long? = null) : NavKey
+data class BucketEditor(
+  val bucketId: Long? = null,
+  val duplicate: Boolean = false,
+) : NavKey

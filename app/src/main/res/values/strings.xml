@@ -2,11 +2,61 @@
     <string name="app_name">S3 Delver</string>
 
     <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_duplicate">Duplicate</string>
+    <string name="action_save">Save</string>
+    <string name="action_more">More options</string>
 
     <string name="buckets_title">Buckets</string>
     <string name="buckets_add">Add bucket</string>
     <string name="buckets_empty_title">No buckets yet</string>
     <string name="buckets_empty_body">Add an S3-compatible bucket to start browsing its contents.</string>
+    <string name="buckets_delete_title">Delete “%1$s”?</string>
+    <string name="buckets_delete_body">Its connection settings and credentials will be removed from this device. Objects in the bucket are not affected.</string>
 
     <string name="bucket_editor_new_title">New bucket</string>
+    <string name="bucket_editor_edit_title">Edit bucket</string>
+    <string name="bucket_editor_duplicate_title">Duplicate bucket</string>
+    <string name="bucket_editor_section_connection">Connection</string>
+    <string name="bucket_editor_section_credentials">Credentials</string>
+    <string name="bucket_editor_section_bucket">Bucket</string>
+    <string name="bucket_editor_endpoint">Endpoint URL</string>
+    <string name="bucket_editor_endpoint_hint">https://s3.example.com</string>
+    <string name="bucket_editor_region">Region</string>
+    <string name="bucket_editor_path_style">Path-style addressing</string>
+    <string name="bucket_editor_path_style_body">Required by most self-hosted servers such as MinIO, Garage or Ceph</string>
+    <string name="bucket_editor_access_key">Access key</string>
+    <string name="bucket_editor_secret_key">Secret key</string>
+    <string name="bucket_editor_secret_show">Show secret key</string>
+    <string name="bucket_editor_secret_hide">Hide secret key</string>
+    <string name="bucket_editor_bucket">Bucket name</string>
+    <string name="bucket_editor_discover">Discover buckets</string>
+    <string name="bucket_editor_discover_title">Choose a bucket</string>
+    <string name="bucket_editor_discover_empty">These credentials cannot see any bucket. Type its name instead.</string>
+    <string name="bucket_editor_root_prefix">Root prefix</string>
+    <string name="bucket_editor_root_prefix_supporting">Optional, start browsing from this folder</string>
+    <string name="bucket_editor_display_name">Display name</string>
+    <string name="bucket_editor_display_name_supporting">Optional, defaults to the bucket name</string>
+    <string name="bucket_editor_test">Test connection</string>
+    <string name="bucket_editor_testing">Connecting…</string>
+    <string name="bucket_editor_discovering">Listing buckets…</string>
+    <string name="bucket_editor_test_success">Connection successful</string>
+    <string name="bucket_editor_test_success_body">The bucket is reachable and can be listed with these credentials.</string>
+    <string name="bucket_editor_test_failure">Connection failed</string>
+
+    <string name="error_required">Required</string>
+    <string name="error_invalid_endpoint">Enter a valid http:// or https:// URL</string>
+    <string name="error_invalid_bucket">Bucket names cannot contain slashes or spaces</string>
+
+    <string name="s3_error_invalid_credentials">The access key or secret key is incorrect.</string>
+    <string name="s3_error_access_denied">Access denied. The credentials are valid but lack permission for this operation.</string>
+    <string name="s3_error_bucket_not_found">This bucket does not exist on the server.</string>
+    <string name="s3_error_host_not_found">The server address could not be resolved. Check the endpoint URL.</string>
+    <string name="s3_error_connection_refused">The server refused the connection. Check the endpoint URL and port.</string>
+    <string name="s3_error_timeout">The server took too long to respond.</string>
+    <string name="s3_error_tls">A secure connection could not be established. Check the certificate or try http://.</string>
+    <string name="s3_error_other">Unexpected error: %1$s</string>
+    <string name="s3_error_unknown">Unexpected error</string>
 </resources>

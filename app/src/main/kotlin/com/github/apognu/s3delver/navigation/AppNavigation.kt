@@ -24,11 +24,15 @@ fun AppNavigation() {
       entry<BucketList> {
         BucketListScreen(
           onAddBucket = { backStack.add(BucketEditor()) },
+          onOpenBucket = { backStack.add(BucketEditor(bucketId = it.id)) },
+          onEditBucket = { backStack.add(BucketEditor(bucketId = it.id)) },
+          onDuplicateBucket = { backStack.add(BucketEditor(bucketId = it.id, duplicate = true)) },
         )
       }
 
-      entry<BucketEditor> {
+      entry<BucketEditor> { route ->
         BucketEditorScreen(
+          route = route,
           onBack = { backStack.removeLastOrNull() },
         )
       }

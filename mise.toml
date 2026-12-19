@@ -1,4 +1,5 @@
 [tools]
 android-sdk = "24.0"
+"aqua:Genymobile/scrcpy" = "latest"
 gradle = "9.9.4"
 java = "temurin-21"

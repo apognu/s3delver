@@ -10,40 +10,65 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.apognu.s3delver.R
+import com.github.apognu.s3delver.data.buckets.Bucket
+import com.github.apognu.s3delver.data.s3.Endpoint
+import com.github.apognu.s3delver.data.s3.S3Connection
 import com.github.apognu.s3delver.ui.theme.S3DelverTheme
 
 @Composable
 fun BucketListScreen(
   onAddBucket: () -> Unit,
+  onOpenBucket: (Bucket) -> Unit,
+  onEditBucket: (Bucket) -> Unit,
+  onDuplicateBucket: (Bucket) -> Unit,
   viewModel: BucketListViewModel = hiltViewModel(),
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -51,6 +76,10 @@ fun BucketListScreen(
   BucketListContent(
     state = state,
     onAddBucket = onAddBucket,
+    onOpenBucket = onOpenBucket,
+    onEditBucket = onEditBucket,
+    onDuplicateBucket = onDuplicateBucket,
+    onDeleteBucket = viewModel::delete,
   )
 }
 
@@ -59,8 +88,15 @@ fun BucketListScreen(
 private fun BucketListContent(
   state: BucketListState,
   onAddBucket: () -> Unit,
+  onOpenBucket: (Bucket) -> Unit,
+  onEditBucket: (Bucket) -> Unit,
+  onDuplicateBucket: (Bucket) -> Unit,
+  onDeleteBucket: (Bucket) -> Unit,
 ) {
   val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
+  var pendingDeletionId by rememberSaveable { mutableStateOf<Long?>(null) }
+  val pendingDeletion = state.buckets.find { it.id == pendingDeletionId }
 
   Scaffold(
     modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -78,9 +114,140 @@ private fun BucketListContent(
       )
     },
   ) { padding ->
-    if (state.buckets.isEmpty()) {
-      EmptyBuckets(contentPadding = padding)
+    when {
+      state.loading -> Unit
+
+      state.buckets.isEmpty() -> EmptyBuckets(contentPadding = padding)
+
+      else -> LazyColumn(
+        contentPadding = PaddingValues(
+          start = 16.dp,
+          end = 16.dp,
+          top = padding.calculateTopPadding() + 8.dp,
+          bottom = padding.calculateBottomPadding() + 96.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        modifier = Modifier.fillMaxSize(),
+      ) {
+        itemsIndexed(state.buckets, key = { _, bucket -> bucket.id }) { index, bucket ->
+          BucketItem(
+            bucket = bucket,
+            shapes = ListItemDefaults.segmentedShapes(index, state.buckets.size),
+            onClick = { onOpenBucket(bucket) },
+            onEdit = { onEditBucket(bucket) },
+            onDuplicate = { onDuplicateBucket(bucket) },
+            onDelete = { pendingDeletionId = bucket.id },
+            modifier = Modifier.animateItem(),
+          )
+        }
+      }
     }
+  }
+
+  pendingDeletion?.let { bucket ->
+    AlertDialog(
+      onDismissRequest = { pendingDeletionId = null },
+      icon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+      title = { Text(stringResource(R.string.buckets_delete_title, bucket.title)) },
+      text = { Text(stringResource(R.string.buckets_delete_body)) },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            pendingDeletionId = null
+            onDeleteBucket(bucket)
+          },
+        ) {
+          Text(stringResource(R.string.action_delete))
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { pendingDeletionId = null }) {
+          Text(stringResource(R.string.action_cancel))
+        }
+      },
+    )
+  }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun BucketItem(
+  bucket: Bucket,
+  shapes: ListItemShapes,
+  onClick: () -> Unit,
+  onEdit: () -> Unit,
+  onDuplicate: () -> Unit,
+  onDelete: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var menuOpen by remember { mutableStateOf(false) }
+
+  ListItem(
+    onClick = onClick,
+    shapes = shapes,
+    colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    modifier = modifier,
+    leadingContent = {
+      Box(
+        modifier = Modifier
+          .size(48.dp)
+          .clip(MaterialShapes.Cookie6Sided.toShape())
+          .background(MaterialTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Inventory2,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+      }
+    },
+    supportingContent = {
+      val details = listOfNotNull(
+        bucket.name.takeIf { it != bucket.title },
+        Endpoint.host(bucket.connection.endpoint),
+      )
+
+      Text(details.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    },
+    trailingContent = {
+      Box {
+        IconButton(onClick = { menuOpen = true }) {
+          Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.action_more))
+        }
+
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+          DropdownMenuItem(
+            text = { Text(stringResource(R.string.action_edit)) },
+            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+            onClick = {
+              menuOpen = false
+              onEdit()
+            },
+          )
+
+          DropdownMenuItem(
+            text = { Text(stringResource(R.string.action_duplicate)) },
+            leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+            onClick = {
+              menuOpen = false
+              onDuplicate()
+            },
+          )
+
+          DropdownMenuItem(
+            text = { Text(stringResource(R.string.action_delete)) },
+            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+            onClick = {
+              menuOpen = false
+              onDelete()
+            },
+          )
+        }
+      }
+    },
+  ) {
+    Text(bucket.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
 
@@ -134,6 +301,37 @@ private fun EmptyBuckets(contentPadding: PaddingValues) {
 @Composable
 private fun BucketListEmptyPreview() {
   S3DelverTheme(dynamicColor = false) {
-    BucketListContent(state = BucketListState(), onAddBucket = {})
+    BucketListContent(
+      state = BucketListState(loading = false),
+      onAddBucket = {},
+      onOpenBucket = {},
+      onEditBucket = {},
+      onDuplicateBucket = {},
+      onDeleteBucket = {},
+    )
+  }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun BucketListPreview() {
+  val connection = S3Connection("http://s3.dev.lan:7070", "us-east-1", "key", "secret", pathStyle = true)
+
+  S3DelverTheme(dynamicColor = false) {
+    BucketListContent(
+      state = BucketListState(
+        loading = false,
+        buckets = listOf(
+          Bucket(1, "Photos", connection, "photos", ""),
+          Bucket(2, "", connection, "backups", ""),
+          Bucket(3, "Website", connection.copy(endpoint = "https://s3.fr-par.scw.cloud"), "www-assets", "public/"),
+        ),
+      ),
+      onAddBucket = {},
+      onOpenBucket = {},
+      onEditBucket = {},
+      onDuplicateBucket = {},
+      onDeleteBucket = {},
+    )
   }
 }
