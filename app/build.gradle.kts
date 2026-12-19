@@ -91,6 +91,8 @@ dependencies {
   implementation(libs.aws.s3)
   implementation(libs.smithy.http.engine.okhttp)
 
+  implementation(libs.zxing.core)
+
   // Hilt 2.61 bundles a kotlin-metadata-jvm that cannot read Kotlin 2.5 metadata.
   annotationProcessor(libs.kotlin.metadata.jvm)
 

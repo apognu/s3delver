@@ -50,7 +50,7 @@ import com.github.apognu.s3delver.data.s3.S3Entry
 import com.github.apognu.s3delver.data.s3.S3File
 import com.github.apognu.s3delver.ui.text
 
-enum class BrowserDialog { Delete, Rename, Move, NewFolder }
+enum class BrowserDialog { Delete, Rename, Move, NewFolder, UploadLink }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

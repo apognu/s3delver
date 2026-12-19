@@ -62,6 +62,7 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Inventory2
@@ -269,6 +270,7 @@ private fun BrowserContent(
         AddMenu(
           onUpload = pickFiles,
           onNewFolder = { dialog = BrowserDialog.NewFolder },
+          onUploadLink = { dialog = BrowserDialog.UploadLink },
         )
       }
     },
@@ -348,8 +350,18 @@ private fun BrowserContent(
       onRetry = actions::retryDetails,
       onOpenWith = { actions.openWith(details.file) },
       onDownload = { saveFile(details.file) },
+      onShareLink = { actions.openShareLink(details.file) },
       onShowInFolder = onOpenFolder,
       onDismiss = actions::closeDetails,
+    )
+  }
+
+  state.shareLink?.let { link ->
+    ShareLinkSheet(
+      state = link,
+      onMethodChange = actions::setShareMethod,
+      onExpiryChange = actions::setShareExpiry,
+      onDismiss = actions::closeShareLink,
     )
   }
 
@@ -371,7 +383,7 @@ private fun BrowserContent(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AddMenu(onUpload: () -> Unit, onNewFolder: () -> Unit) {
+private fun AddMenu(onUpload: () -> Unit, onNewFolder: () -> Unit, onUploadLink: () -> Unit) {
   var expanded by rememberSaveable { mutableStateOf(false) }
 
   BackHandler(enabled = expanded) { expanded = false }
@@ -408,6 +420,15 @@ private fun AddMenu(onUpload: () -> Unit, onNewFolder: () -> Unit) {
       },
       text = { Text(stringResource(R.string.browser_new_folder)) },
       icon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
+    )
+
+    FloatingActionButtonMenuItem(
+      onClick = {
+        expanded = false
+        onUploadLink()
+      },
+      text = { Text(stringResource(R.string.browser_upload_link)) },
+      icon = { Icon(Icons.Rounded.Link, contentDescription = null) },
     )
   }
 }
@@ -508,6 +529,14 @@ private fun BrowserDialogs(
       label = stringResource(R.string.browser_folder_name),
       confirmLabel = stringResource(R.string.browser_create),
       onConfirm = { name -> run { actions.createFolder(name) } },
+      onDismiss = onDismiss,
+    )
+
+    BrowserDialog.UploadLink -> NameDialog(
+      title = stringResource(R.string.browser_upload_link),
+      label = stringResource(R.string.browser_file_name),
+      confirmLabel = stringResource(R.string.browser_create),
+      onConfirm = { name -> run { actions.createUploadLink(name) } },
       onDismiss = onDismiss,
     )
 

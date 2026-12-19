@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -59,6 +60,7 @@ fun ObjectDetailsSheet(
   onRetry: () -> Unit,
   onOpenWith: () -> Unit,
   onDownload: () -> Unit,
+  onShareLink: () -> Unit,
   onShowInFolder: (String) -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -73,6 +75,7 @@ fun ObjectDetailsSheet(
       onRetry = onRetry,
       onOpenWith = onOpenWith,
       onDownload = onDownload,
+      onShareLink = onShareLink,
       onShowInFolder = onShowInFolder,
     )
   }
@@ -87,6 +90,7 @@ fun ObjectDetailsContent(
   onRetry: () -> Unit,
   onOpenWith: () -> Unit,
   onDownload: () -> Unit,
+  onShareLink: () -> Unit,
   onShowInFolder: (String) -> Unit,
 ) {
   val parent = ObjectPath.parent(state.file.path)
@@ -104,6 +108,7 @@ fun ObjectDetailsContent(
         location = listOf(bucketTitle, parent.removeSuffix("/")).filter { it.isNotEmpty() }.joinToString(" / "),
         onOpenWith = onOpenWith,
         onDownload = onDownload,
+        onShareLink = onShareLink,
         showInFolder = if (parent != currentPath) ({ onShowInFolder(parent) }) else null,
       )
     }
@@ -171,6 +176,7 @@ private fun Header(
   location: String,
   onOpenWith: () -> Unit,
   onDownload: () -> Unit,
+  onShareLink: () -> Unit,
   showInFolder: (() -> Unit)?,
 ) {
   Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
@@ -218,6 +224,12 @@ private fun Header(
         Icon(Icons.Rounded.Download, contentDescription = null)
         Spacer(Modifier.width(8.dp))
         Text(stringResource(R.string.details_download))
+      }
+
+      FilledTonalButton(onClick = onShareLink) {
+        Icon(Icons.Rounded.Link, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.details_share_link))
       }
 
       if (showInFolder != null) {

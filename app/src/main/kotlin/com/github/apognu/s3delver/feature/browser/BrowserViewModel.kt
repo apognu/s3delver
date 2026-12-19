@@ -13,8 +13,11 @@ import com.github.apognu.s3delver.data.s3.ObjectBrowser
 import com.github.apognu.s3delver.data.db.TransferDirection
 import com.github.apognu.s3delver.data.s3.ObjectDetails
 import com.github.apognu.s3delver.data.s3.ObjectDownloader
+import com.github.apognu.s3delver.data.s3.ExpiryPreset
 import com.github.apognu.s3delver.data.s3.ObjectPath
 import com.github.apognu.s3delver.data.s3.ObjectOperations
+import com.github.apognu.s3delver.data.s3.ObjectPresigner
+import com.github.apognu.s3delver.data.s3.PresignMethod
 import com.github.apognu.s3delver.data.s3.OperationProgress
 import com.github.apognu.s3delver.data.s3.Prefix
 import com.github.apognu.s3delver.data.s3.Relocation
@@ -60,6 +63,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 private val SEARCH_DEBOUNCE = 300.milliseconds
@@ -85,6 +89,7 @@ data class BrowserState(
   val uploads: List<Transfer> = emptyList(),
   val opening: OpeningState? = null,
   val openRequest: OpenRequest? = null,
+  val shareLink: ShareLinkState? = null,
 ) {
   val selecting: Boolean
     get() = selection.isNotEmpty()
@@ -121,6 +126,19 @@ data class OpenRequest(
   val uri: Uri,
   val contentType: String,
 )
+
+data class ShareLinkState(
+  val path: String,
+  val existing: Boolean,
+  val method: PresignMethod,
+  val expiry: Duration = ExpiryPreset.Hour.duration,
+  val url: String? = null,
+  val expiresAt: Long? = null,
+  val error: S3Failure? = null,
+) {
+  val name: String
+    get() = ObjectPath.name(path)
+}
 
 data class SearchState(
   val active: Boolean = false,
@@ -161,6 +179,7 @@ private data class Interaction(
   val uploads: List<Transfer> = emptyList(),
   val opening: OpeningState? = null,
   val openRequest: OpenRequest? = null,
+  val shareLink: ShareLinkState? = null,
 )
 
 @HiltViewModel(assistedFactory = BrowserViewModel.Factory::class)
@@ -173,6 +192,7 @@ class BrowserViewModel @AssistedInject constructor(
   private val transfers: TransferRepository,
   private val downloader: ObjectDownloader,
   private val files: LocalFiles,
+  private val presigner: ObjectPresigner,
 ) : ViewModel(), BrowserActions {
   @AssistedFactory
   interface Factory {
@@ -189,6 +209,7 @@ class BrowserViewModel @AssistedInject constructor(
   private var detailsJob: Job? = null
   private var operationJob: Job? = null
   private var openJob: Job? = null
+  private var shareJob: Job? = null
 
   val searchQuery = TextFieldState()
 
@@ -227,6 +248,7 @@ class BrowserViewModel @AssistedInject constructor(
       uploads = interaction.uploads,
       opening = interaction.opening,
       openRequest = interaction.openRequest,
+      shareLink = interaction.shareLink,
     )
   }
     .flowOn(Dispatchers.Default)
@@ -378,6 +400,45 @@ class BrowserViewModel @AssistedInject constructor(
   }
 
   override fun consumeOpenRequest() = interaction.update { it.copy(openRequest = null) }
+
+  override fun openShareLink(file: S3File) {
+    closeDetails()
+    presign(ShareLinkState(path = file.path, existing = true, method = PresignMethod.Get))
+  }
+
+  override fun createUploadLink(name: String) = presign(ShareLinkState(path = route.path + name, existing = false, method = PresignMethod.Put))
+
+  override fun setShareMethod(method: PresignMethod) {
+    interaction.value.shareLink?.let { presign(it.copy(method = method)) }
+  }
+
+  override fun setShareExpiry(expiry: Duration) {
+    interaction.value.shareLink?.let { presign(it.copy(expiry = expiry)) }
+  }
+
+  override fun closeShareLink() {
+    shareJob?.cancel()
+    interaction.update { it.copy(shareLink = null) }
+  }
+
+  private fun presign(link: ShareLinkState) {
+    val bucket = listing.value.bucket ?: return
+    val pending = link.copy(url = null, expiresAt = null, error = null)
+
+    shareJob?.cancel()
+    interaction.update { it.copy(shareLink = pending) }
+
+    shareJob = viewModelScope.launch {
+      val expiresAt = System.currentTimeMillis() + link.expiry.inWholeMilliseconds
+
+      val generated = when (val result = presigner.presign(bucket, link.path, link.method, link.expiry)) {
+        is S3Result.Success -> pending.copy(url = result.value, expiresAt = expiresAt)
+        is S3Result.Failure -> pending.copy(error = result.failure)
+      }
+
+      interaction.update { if (it.shareLink == pending) it.copy(shareLink = generated) else it }
+    }
+  }
 
   override fun openSearch() = search.update { it.copy(active = true) }
 

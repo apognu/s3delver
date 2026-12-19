@@ -1,10 +1,12 @@
 package com.github.apognu.s3delver.feature.browser
 
 import android.net.Uri
+import com.github.apognu.s3delver.data.s3.PresignMethod
 import com.github.apognu.s3delver.data.s3.S3Entry
 import com.github.apognu.s3delver.data.s3.S3File
 import com.github.apognu.s3delver.data.s3.SortOrder
 import java.util.UUID
+import kotlin.time.Duration
 
 interface BrowserActions {
   fun refresh()
@@ -40,6 +42,12 @@ interface BrowserActions {
   fun openWith(file: S3File)
   fun cancelOpening()
   fun consumeOpenRequest()
+
+  fun openShareLink(file: S3File)
+  fun createUploadLink(name: String)
+  fun setShareMethod(method: PresignMethod)
+  fun setShareExpiry(expiry: Duration)
+  fun closeShareLink()
 }
 
 object PreviewBrowserActions : BrowserActions {
@@ -70,4 +78,9 @@ object PreviewBrowserActions : BrowserActions {
   override fun openWith(file: S3File) = Unit
   override fun cancelOpening() = Unit
   override fun consumeOpenRequest() = Unit
+  override fun openShareLink(file: S3File) = Unit
+  override fun createUploadLink(name: String) = Unit
+  override fun setShareMethod(method: PresignMethod) = Unit
+  override fun setShareExpiry(expiry: Duration) = Unit
+  override fun closeShareLink() = Unit
 }
