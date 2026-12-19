@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -69,6 +70,7 @@ fun BucketListScreen(
   onOpenBucket: (Bucket) -> Unit,
   onEditBucket: (Bucket) -> Unit,
   onDuplicateBucket: (Bucket) -> Unit,
+  onOpenTransfers: () -> Unit,
   viewModel: BucketListViewModel = hiltViewModel(),
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -79,6 +81,7 @@ fun BucketListScreen(
     onOpenBucket = onOpenBucket,
     onEditBucket = onEditBucket,
     onDuplicateBucket = onDuplicateBucket,
+    onOpenTransfers = onOpenTransfers,
     onDeleteBucket = viewModel::delete,
   )
 }
@@ -91,6 +94,7 @@ private fun BucketListContent(
   onOpenBucket: (Bucket) -> Unit,
   onEditBucket: (Bucket) -> Unit,
   onDuplicateBucket: (Bucket) -> Unit,
+  onOpenTransfers: () -> Unit,
   onDeleteBucket: (Bucket) -> Unit,
 ) {
   val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -103,6 +107,11 @@ private fun BucketListContent(
     topBar = {
       LargeFlexibleTopAppBar(
         title = { Text(stringResource(R.string.buckets_title)) },
+        actions = {
+          IconButton(onClick = onOpenTransfers) {
+            Icon(Icons.Rounded.SwapVert, contentDescription = stringResource(R.string.buckets_transfers))
+          }
+        },
         scrollBehavior = scrollBehavior,
       )
     },
@@ -307,6 +316,7 @@ private fun BucketListEmptyPreview() {
       onOpenBucket = {},
       onEditBucket = {},
       onDuplicateBucket = {},
+      onOpenTransfers = {},
       onDeleteBucket = {},
     )
   }
@@ -331,6 +341,7 @@ private fun BucketListPreview() {
       onOpenBucket = {},
       onEditBucket = {},
       onDuplicateBucket = {},
+      onOpenTransfers = {},
       onDeleteBucket = {},
     )
   }

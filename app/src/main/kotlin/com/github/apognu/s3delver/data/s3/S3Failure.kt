@@ -1,6 +1,7 @@
 package com.github.apognu.s3delver.data.s3
 
 import aws.sdk.kotlin.services.s3.model.NoSuchBucket
+import aws.sdk.kotlin.services.s3.model.NoSuchKey
 import aws.sdk.kotlin.services.s3.model.NotFound
 import aws.smithy.kotlin.runtime.ServiceException
 import aws.smithy.kotlin.runtime.http.response.HttpResponse
@@ -13,18 +14,19 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 sealed interface S3Failure {
-  data object InvalidCredentials : S3Failure
-  data object AccessDenied : S3Failure
-  data object BucketNotFound : S3Failure
-  data object ObjectNotFound : S3Failure
-  data object HostNotFound : S3Failure
-  data object ConnectionRefused : S3Failure
-  data object Timeout : S3Failure
-  data object Tls : S3Failure
-  data class AlreadyExists(val name: String) : S3Failure
-  data object MoveIntoItself : S3Failure
-  data object FileUnreadable : S3Failure
-  data class Other(val message: String?) : S3Failure
+  @Serializable data object InvalidCredentials : S3Failure
+  @Serializable data object AccessDenied : S3Failure
+  @Serializable data object BucketNotFound : S3Failure
+  @Serializable data object ObjectNotFound : S3Failure
+  @Serializable data object HostNotFound : S3Failure
+  @Serializable data object ConnectionRefused : S3Failure
+  @Serializable data object Timeout : S3Failure
+  @Serializable data object Tls : S3Failure
+  @Serializable data class AlreadyExists(val name: String) : S3Failure
+  @Serializable data object MoveIntoItself : S3Failure
+  @Serializable data object FileUnreadable : S3Failure
+  @Serializable data object FileUnwritable : S3Failure
+  @Serializable data class Other(val message: String?) : S3Failure
 }
 
 class S3FailureException(val failure: S3Failure) : Exception(failure.toString())
@@ -57,6 +59,10 @@ fun Throwable.toS3Failure(): S3Failure {
     }
   }
 
+  if (this is NoSuchKey) {
+    return S3Failure.ObjectNotFound
+  }
+
   if (this is NoSuchBucket || this is NotFound) {
     return S3Failure.BucketNotFound
   }
@@ -67,6 +73,7 @@ fun Throwable.toS3Failure(): S3Failure {
 
     return when {
       code in INVALID_CREDENTIALS_CODES -> S3Failure.InvalidCredentials
+      code == "NoSuchKey" -> S3Failure.ObjectNotFound
       code == "NoSuchBucket" || status == 404 -> S3Failure.BucketNotFound
       code == "AccessDenied" || status == 403 -> S3Failure.AccessDenied
       else -> S3Failure.Other(sdkErrorMetadata.errorMessage ?: code ?: message)

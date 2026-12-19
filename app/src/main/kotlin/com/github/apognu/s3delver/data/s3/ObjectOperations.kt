@@ -87,6 +87,16 @@ class ObjectOperations @Inject constructor(
     }
   }
 
+  suspend fun files(bucket: Bucket, entries: List<S3Entry>): List<S3File> {
+    val client = clients.client(bucket.connection)
+
+    return entries
+      .flatMap { expand(client, bucket, it) }
+      .filterNot { it.path.endsWith("/") }
+      .distinctBy { it.path }
+      .map { S3File(it.path, it.size, null) }
+  }
+
   private suspend fun FlowCollector<OperationProgress>.deleteBatched(
     client: S3Client,
     bucket: Bucket,

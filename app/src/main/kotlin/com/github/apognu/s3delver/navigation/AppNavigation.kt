@@ -1,6 +1,7 @@
 package com.github.apognu.s3delver.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -12,10 +13,18 @@ import com.github.apognu.s3delver.data.s3.ObjectPath
 import com.github.apognu.s3delver.feature.browser.BrowserScreen
 import com.github.apognu.s3delver.feature.buckets.editor.BucketEditorScreen
 import com.github.apognu.s3delver.feature.buckets.list.BucketListScreen
+import com.github.apognu.s3delver.feature.transfers.TransfersScreen
 
 @Composable
-fun AppNavigation() {
+fun AppNavigation(showTransfers: Boolean, onTransfersShown: () -> Unit) {
   val backStack = rememberNavBackStack(BucketList)
+
+  LaunchedEffect(showTransfers) {
+    if (showTransfers) {
+      backStack.openTransfers()
+      onTransfersShown()
+    }
+  }
 
   NavDisplay(
     backStack = backStack,
@@ -31,6 +40,7 @@ fun AppNavigation() {
           onOpenBucket = { backStack.openFolder(it.id, "") },
           onEditBucket = { backStack.add(BucketEditor(bucketId = it.id)) },
           onDuplicateBucket = { backStack.add(BucketEditor(bucketId = it.id, duplicate = true)) },
+          onOpenTransfers = { backStack.openTransfers() },
         )
       }
 
@@ -46,6 +56,17 @@ fun AppNavigation() {
           route = route,
           onBack = { backStack.removeLastOrNull() },
           onOpenFolder = { path -> backStack.openFolder(route.bucketId, path) },
+          onOpenTransfers = { backStack.openTransfers() },
+        )
+      }
+
+      entry<Transfers> {
+        TransfersScreen(
+          onBack = { backStack.removeLastOrNull() },
+          onOpenFolder = { bucketId, path ->
+            backStack.remove(Transfers)
+            backStack.openFolder(bucketId, path)
+          },
         )
       }
     },
@@ -60,4 +81,11 @@ private fun NavBackStack<NavKey>.openFolder(bucketId: Long, path: String) {
 
   repeat(size - start - common) { removeAt(lastIndex) }
   addAll(target.drop(common))
+}
+
+private fun NavBackStack<NavKey>.openTransfers() {
+  if (lastOrNull() != Transfers) {
+    remove(Transfers)
+    add(Transfers)
+  }
 }

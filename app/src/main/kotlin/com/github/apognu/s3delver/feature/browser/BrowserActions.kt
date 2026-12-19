@@ -34,6 +34,12 @@ interface BrowserActions {
 
   fun uploadFiles(uris: List<Uri>)
   fun cancelUpload(id: UUID)
+
+  fun downloadFile(file: S3File, destination: Uri)
+  fun downloadSelection(destination: Uri)
+  fun openWith(file: S3File)
+  fun cancelOpening()
+  fun consumeOpenRequest()
 }
 
 object PreviewBrowserActions : BrowserActions {
@@ -59,4 +65,9 @@ object PreviewBrowserActions : BrowserActions {
   override fun cancelOperation() = Unit
   override fun uploadFiles(uris: List<Uri>) = Unit
   override fun cancelUpload(id: UUID) = Unit
+  override fun downloadFile(file: S3File, destination: Uri) = Unit
+  override fun downloadSelection(destination: Uri) = Unit
+  override fun openWith(file: S3File) = Unit
+  override fun cancelOpening() = Unit
+  override fun consumeOpenRequest() = Unit
 }

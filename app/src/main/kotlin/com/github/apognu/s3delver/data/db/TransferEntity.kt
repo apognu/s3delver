@@ -6,7 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-enum class TransferDirection { Upload }
+enum class TransferDirection { Upload, Download }
 
 @Entity(
   tableName = "transfers",

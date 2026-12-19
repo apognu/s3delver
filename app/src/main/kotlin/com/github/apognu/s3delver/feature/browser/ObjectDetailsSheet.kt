@@ -4,6 +4,7 @@ import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +57,8 @@ fun ObjectDetailsSheet(
   bucketTitle: String,
   currentPath: String,
   onRetry: () -> Unit,
+  onOpenWith: () -> Unit,
+  onDownload: () -> Unit,
   onShowInFolder: (String) -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -66,6 +71,8 @@ fun ObjectDetailsSheet(
       bucketTitle = bucketTitle,
       currentPath = currentPath,
       onRetry = onRetry,
+      onOpenWith = onOpenWith,
+      onDownload = onDownload,
       onShowInFolder = onShowInFolder,
     )
   }
@@ -78,6 +85,8 @@ fun ObjectDetailsContent(
   bucketTitle: String,
   currentPath: String,
   onRetry: () -> Unit,
+  onOpenWith: () -> Unit,
+  onDownload: () -> Unit,
   onShowInFolder: (String) -> Unit,
 ) {
   val parent = ObjectPath.parent(state.file.path)
@@ -93,6 +102,8 @@ fun ObjectDetailsContent(
         name = state.file.name,
         path = state.file.path,
         location = listOf(bucketTitle, parent.removeSuffix("/")).filter { it.isNotEmpty() }.joinToString(" / "),
+        onOpenWith = onOpenWith,
+        onDownload = onDownload,
         showInFolder = if (parent != currentPath) ({ onShowInFolder(parent) }) else null,
       )
     }
@@ -158,6 +169,8 @@ private fun Header(
   name: String,
   path: String,
   location: String,
+  onOpenWith: () -> Unit,
+  onDownload: () -> Unit,
   showInFolder: (() -> Unit)?,
 ) {
   Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
@@ -189,13 +202,30 @@ private fun Header(
       }
     }
 
-    if (showInFolder != null) {
-      Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(16.dp))
 
-      FilledTonalButton(onClick = showInFolder) {
-        Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+    FlowRow(
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Button(onClick = onOpenWith) {
+        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null)
         Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.details_show_in_folder))
+        Text(stringResource(R.string.details_open_with))
+      }
+
+      FilledTonalButton(onClick = onDownload) {
+        Icon(Icons.Rounded.Download, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.details_download))
+      }
+
+      if (showInFolder != null) {
+        FilledTonalButton(onClick = showInFolder) {
+          Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+          Spacer(Modifier.width(8.dp))
+          Text(stringResource(R.string.details_show_in_folder))
+        }
       }
     }
   }

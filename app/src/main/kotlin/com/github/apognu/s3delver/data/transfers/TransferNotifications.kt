@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -15,6 +16,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkManager
 import com.github.apognu.s3delver.MainActivity
 import com.github.apognu.s3delver.R
+import com.github.apognu.s3delver.data.db.TransferDirection
 import com.github.apognu.s3delver.data.s3.S3Failure
 import com.github.apognu.s3delver.ui.message
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -41,34 +43,85 @@ class TransferNotifications @Inject constructor(
     manager.createNotificationChannel(channel)
   }
 
-  fun waiting(id: UUID, name: String): ForegroundInfo =
-    foreground(id, progress(id, name, context.getString(R.string.notification_waiting), null, null))
+  fun waiting(id: UUID, name: String, direction: TransferDirection): ForegroundInfo {
+    val text = when (direction) {
+      TransferDirection.Upload -> R.string.notification_waiting_upload
+      TransferDirection.Download -> R.string.notification_waiting_download
+    }
 
-  fun uploading(id: UUID, name: String, bucket: String, transferred: Long, total: Long?): ForegroundInfo =
-    foreground(id, progress(id, name, context.getString(R.string.notification_uploading, bucket), transferred, total))
+    return foreground(id, progress(id, name, direction, context.getString(text), null, null))
+  }
 
-  fun failed(id: UUID, name: String, failure: S3Failure) {
+  fun transferring(id: UUID, name: String, direction: TransferDirection, bucket: String, transferred: Long, total: Long?): ForegroundInfo {
+    val text = when (direction) {
+      TransferDirection.Upload -> R.string.notification_uploading
+      TransferDirection.Download -> R.string.notification_downloading
+    }
+
+    return foreground(id, progress(id, name, direction, context.getString(text, bucket), transferred, total))
+  }
+
+  fun failed(id: UUID, name: String, direction: TransferDirection, failure: S3Failure) {
+    val title = when (direction) {
+      TransferDirection.Upload -> R.string.notification_upload_failed
+      TransferDirection.Download -> R.string.notification_download_failed
+    }
+
+    val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+      .setSmallIcon(direction.icon)
+      .setContentTitle(context.getString(title, name))
+      .setContentText(failure.message(context.resources))
+      .setContentIntent(showTransfers())
+      .setAutoCancel(true)
+      .build()
+
+    post(id, notification)
+  }
+
+  fun downloaded(id: UUID, name: String, uri: Uri, contentType: String?) {
+    val view = Intent(Intent.ACTION_VIEW)
+      .setDataAndType(uri, contentType ?: DEFAULT_CONTENT_TYPE)
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+    val open = PendingIntent.getActivity(
+      context,
+      id.hashCode(),
+      Intent.createChooser(view, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+      .setSmallIcon(R.drawable.ic_notification_download)
+      .setContentTitle(context.getString(R.string.notification_downloaded))
+      .setContentText(context.getString(R.string.notification_downloaded_body, name))
+      .setContentIntent(open)
+      .setAutoCancel(true)
+      .build()
+
+    post(id, notification)
+  }
+
+  private fun post(id: UUID, notification: Notification) {
     if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
       return
     }
 
-    val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-      .setSmallIcon(R.drawable.ic_notification_upload)
-      .setContentTitle(context.getString(R.string.notification_upload_failed, name))
-      .setContentText(failure.message(context.resources))
-      .setContentIntent(openApp())
-      .setAutoCancel(true)
-      .build()
-
-    manager.notify(id.failureTag(), id.hashCode(), notification)
+    manager.notify(id.resultTag(), id.hashCode(), notification)
   }
 
-  private fun progress(id: UUID, name: String, text: String, transferred: Long?, total: Long?): Notification {
+  private fun progress(
+    id: UUID,
+    name: String,
+    direction: TransferDirection,
+    text: String,
+    transferred: Long?,
+    total: Long?,
+  ): Notification {
     val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-      .setSmallIcon(R.drawable.ic_notification_upload)
+      .setSmallIcon(direction.icon)
       .setContentTitle(name)
       .setContentText(text)
-      .setContentIntent(openApp())
+      .setContentIntent(showTransfers())
       .setOngoing(true)
       .setSilent(true)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
@@ -86,14 +139,22 @@ class TransferNotifications @Inject constructor(
   private fun foreground(id: UUID, notification: Notification) =
     ForegroundInfo(id.hashCode(), notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
 
-  private fun openApp(): PendingIntent =
+  private fun showTransfers(): PendingIntent =
     PendingIntent.getActivity(
       context,
       0,
-      Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+      Intent(context, MainActivity::class.java)
+        .setAction(MainActivity.ACTION_SHOW_TRANSFERS)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-  // Foreground notifications share the id space, so failures get a tag to survive the worker's notification being removed.
-  private fun UUID.failureTag() = "failure-$this"
+  private val TransferDirection.icon: Int
+    get() = when (this) {
+      TransferDirection.Upload -> R.drawable.ic_notification_upload
+      TransferDirection.Download -> R.drawable.ic_notification_download
+    }
+
+  // Foreground notifications share the id space, so results get a tag to survive the worker's notification being removed.
+  private fun UUID.resultTag() = "result-$this"
 }

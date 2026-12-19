@@ -4,15 +4,20 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import androidx.core.content.FileProvider
 import androidx.core.database.getLongOrNull
 import androidx.core.database.getStringOrNull
+import androidx.documentfile.provider.DocumentFile
+import com.github.apognu.s3delver.data.s3.ObjectPath
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,6 +38,9 @@ class LocalFiles @Inject constructor(
 
   private val stagingDir: File
     get() = File(context.cacheDir, "uploads")
+
+  private val openDir: File
+    get() = File(context.cacheDir, "open")
 
   suspend fun describe(uri: Uri): LocalFile = withContext(Dispatchers.IO) {
     var name: String? = null
@@ -64,6 +72,68 @@ class LocalFiles @Inject constructor(
   }
 
   fun open(uri: Uri): InputStream = resolver.openInputStream(uri) ?: throw FileNotFoundException(uri.toString())
+
+  fun openOutput(uri: Uri): OutputStream =
+    runCatching { resolver.openOutputStream(uri, "wt") }.getOrNull()
+      ?: resolver.openOutputStream(uri, "w")
+      ?: throw FileNotFoundException(uri.toString())
+
+  fun persist(uri: Uri) {
+    runCatching {
+      resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+    }
+  }
+
+  fun delete(uri: Uri) {
+    runCatching { DocumentsContract.deleteDocument(resolver, uri) }
+  }
+
+  // Creating every document upfront keeps concurrent workers from racing to create the same subfolders.
+  suspend fun createInTree(tree: Uri, files: List<Pair<String, String>>): List<Uri> = withContext(Dispatchers.IO) {
+    val root = DocumentFile.fromTreeUri(context, tree) ?: throw FileNotFoundException(tree.toString())
+    val directories = mutableMapOf("" to root)
+
+    fun directory(path: String): DocumentFile = directories.getOrPut(path) {
+      val parent = directory(ObjectPath.parent(path))
+      val name = ObjectPath.name(path)
+
+      parent.findFile(name)?.takeIf { it.isDirectory }
+        ?: parent.createDirectory(name)
+        ?: throw FileNotFoundException(path)
+    }
+
+    files.map { (path, contentType) ->
+      directory(ObjectPath.parent(path)).createFile(contentType, ObjectPath.name(path))?.uri
+        ?: throw FileNotFoundException(path)
+    }
+  }
+
+  fun openCacheFile(name: String): File {
+    openDir.deleteRecursively()
+
+    return File(File(openDir, UUID.randomUUID().toString()).apply { mkdirs() }, name)
+  }
+
+  fun shareable(file: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+
+  // Grants and staged copies are only kept while a transfer may still need them.
+  suspend fun releaseUnused(inUse: Collection<Uri>) = withContext(Dispatchers.IO) {
+    val used = inUse.map { it.toString() }
+
+    resolver.persistedUriPermissions
+      .filter { permission -> used.none { it.startsWith(permission.uri.toString()) } }
+      .forEach { permission ->
+        val flags = (if (permission.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+          (if (permission.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+
+        runCatching { resolver.releasePersistableUriPermission(permission.uri, flags) }
+      }
+
+    stagingDir.listFiles()
+      .orEmpty()
+      .filter { directory -> used.none { it.startsWith(Uri.fromFile(directory).toString()) } }
+      .forEach { it.deleteRecursively() }
+  }
 
   fun release(uri: Uri) {
     if (uri.scheme == ContentResolver.SCHEME_FILE) {

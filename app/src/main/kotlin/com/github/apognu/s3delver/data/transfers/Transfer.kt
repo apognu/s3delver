@@ -1,5 +1,7 @@
 package com.github.apognu.s3delver.data.transfers
 
+import android.net.Uri
+import com.github.apognu.s3delver.data.db.TransferDirection
 import com.github.apognu.s3delver.data.s3.ObjectPath
 import com.github.apognu.s3delver.data.s3.S3Failure
 import java.util.UUID
@@ -17,8 +19,11 @@ enum class TransferStatus {
 
 data class Transfer(
   val id: UUID,
+  val direction: TransferDirection,
   val bucketId: Long,
   val path: String,
+  val uri: Uri,
+  val contentType: String?,
   val status: TransferStatus,
   val transferred: Long = 0,
   val total: Long? = null,

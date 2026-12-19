@@ -1,12 +1,21 @@
 package com.github.apognu.s3delver.feature.browser
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.SnackbarResult
+import com.github.apognu.s3delver.data.transfers.DEFAULT_CONTENT_TYPE
+import com.github.apognu.s3delver.data.transfers.contentTypeOf
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -127,6 +136,7 @@ fun BrowserScreen(
   route: Browser,
   onBack: () -> Unit,
   onOpenFolder: (String) -> Unit,
+  onOpenTransfers: () -> Unit,
   viewModel: BrowserViewModel = hiltViewModel<BrowserViewModel, BrowserViewModel.Factory>(
     creationCallback = { it.create(route) },
   ),
@@ -143,6 +153,7 @@ fun BrowserScreen(
       viewModel.closeSearch()
       onOpenFolder(path)
     },
+    onOpenTransfers = onOpenTransfers,
   )
 }
 
@@ -156,18 +167,33 @@ private fun BrowserContent(
   actions: BrowserActions,
   onBack: () -> Unit,
   onOpenFolder: (String) -> Unit,
+  onOpenTransfers: () -> Unit,
 ) {
   val snackbarHostState = remember { SnackbarHostState() }
   val message = state.message?.text()
+  val viewLabel = stringResource(R.string.browser_view)
+  val showsTransfers = state.message is BrowserMessage.UploadsQueued || state.message is BrowserMessage.DownloadsQueued
 
   LaunchedEffect(message) {
     if (message != null) {
-      snackbarHostState.showSnackbar(message)
+      val result = snackbarHostState.showSnackbar(message, actionLabel = viewLabel.takeIf { showsTransfers })
+
       actions.dismissMessage()
+
+      if (result == SnackbarResult.ActionPerformed) {
+        onOpenTransfers()
+      }
     }
   }
 
   var dialog by rememberSaveable { mutableStateOf<BrowserDialog?>(null) }
+
+  val saveFile = rememberSaveFilePicker(onPicked = actions::downloadFile)
+  val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+    uri?.let(actions::downloadSelection)
+  }
+
+  OpenRequestEffect(state.openRequest, onConsumed = actions::consumeOpenRequest)
 
   val folderTitle = if (state.path.isEmpty()) state.bucket?.title.orEmpty() else ObjectPath.name(state.path)
   val searching = state.search.active && state.search.query.isNotEmpty()
@@ -206,6 +232,12 @@ private fun BrowserContent(
               onClear = actions::clearSelection,
               onSelectAll = actions::selectAll,
               onRename = { dialog = BrowserDialog.Rename },
+              onDownload = {
+                when (val single = state.selectedEntries.singleOrNull()) {
+                  is S3File -> saveFile(single)
+                  else -> pickFolder.launch(null)
+                }
+              },
               onMove = { dialog = BrowserDialog.Move },
               onDelete = { dialog = BrowserDialog.Delete },
             )
@@ -314,9 +346,15 @@ private fun BrowserContent(
       bucketTitle = state.bucket?.title.orEmpty(),
       currentPath = state.path,
       onRetry = actions::retryDetails,
+      onOpenWith = { actions.openWith(details.file) },
+      onDownload = { saveFile(details.file) },
       onShowInFolder = onOpenFolder,
       onDismiss = actions::closeDetails,
     )
+  }
+
+  state.opening?.let { opening ->
+    OpeningDialog(opening = opening, onCancel = actions::cancelOpening)
   }
 
   BrowserDialogs(
@@ -397,6 +435,56 @@ private fun rememberUploadPicker(onPicked: (List<Uri>) -> Unit): () -> Unit {
   }
 }
 
+private class SaveDocument : ActivityResultContract<S3File, Uri?>() {
+  override fun createIntent(context: Context, input: S3File) = Intent(Intent.ACTION_CREATE_DOCUMENT)
+    .addCategory(Intent.CATEGORY_OPENABLE)
+    .setType(contentTypeOf(input.path) ?: DEFAULT_CONTENT_TYPE)
+    .putExtra(Intent.EXTRA_TITLE, input.name)
+
+  override fun parseResult(resultCode: Int, intent: Intent?): Uri? = intent.takeIf { resultCode == Activity.RESULT_OK }?.data
+}
+
+@Composable
+private fun rememberSaveFilePicker(onPicked: (S3File, Uri) -> Unit): (S3File) -> Unit {
+  var pending by rememberSaveable { mutableStateOf<Pair<String, Long>?>(null) }
+
+  val launcher = rememberLauncherForActivityResult(SaveDocument()) { uri ->
+    val (path, size) = pending ?: return@rememberLauncherForActivityResult
+
+    pending = null
+
+    if (uri != null) {
+      onPicked(S3File(path, size, lastModified = null), uri)
+    }
+  }
+
+  return { file ->
+    pending = file.path to file.size
+    launcher.launch(file)
+  }
+}
+
+@Composable
+private fun OpenRequestEffect(request: OpenRequest?, onConsumed: () -> Unit) {
+  val context = LocalContext.current
+  val title = stringResource(R.string.browser_open_with)
+
+  LaunchedEffect(request) {
+    if (request == null) return@LaunchedEffect
+
+    val view = Intent(Intent.ACTION_VIEW)
+      .setDataAndType(request.uri, request.contentType)
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+    try {
+      context.startActivity(Intent.createChooser(view, title))
+    } catch (_: ActivityNotFoundException) {
+      Toast.makeText(context, R.string.browser_no_app, Toast.LENGTH_SHORT).show()
+    }
+
+    onConsumed()
+  }
+}
 
 @Composable
 private fun BrowserDialogs(
@@ -679,6 +767,7 @@ private fun BrowserPreview() {
       actions = PreviewBrowserActions,
       onBack = {},
       onOpenFolder = {},
+      onOpenTransfers = {},
     )
   }
 }
@@ -699,6 +788,7 @@ private fun BrowserSelectionPreview() {
       actions = PreviewBrowserActions,
       onBack = {},
       onOpenFolder = {},
+      onOpenTransfers = {},
     )
   }
 }
@@ -713,6 +803,7 @@ private fun BrowserEmptyPreview() {
       actions = PreviewBrowserActions,
       onBack = {},
       onOpenFolder = {},
+      onOpenTransfers = {},
     )
   }
 }

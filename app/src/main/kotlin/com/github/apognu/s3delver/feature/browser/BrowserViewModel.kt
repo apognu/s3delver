@@ -10,7 +10,9 @@ import com.github.apognu.s3delver.data.buckets.Bucket
 import com.github.apognu.s3delver.data.buckets.BucketRepository
 import com.github.apognu.s3delver.data.prefs.BrowserPreferences
 import com.github.apognu.s3delver.data.s3.ObjectBrowser
+import com.github.apognu.s3delver.data.db.TransferDirection
 import com.github.apognu.s3delver.data.s3.ObjectDetails
+import com.github.apognu.s3delver.data.s3.ObjectDownloader
 import com.github.apognu.s3delver.data.s3.ObjectPath
 import com.github.apognu.s3delver.data.s3.ObjectOperations
 import com.github.apognu.s3delver.data.s3.OperationProgress
@@ -19,12 +21,17 @@ import com.github.apognu.s3delver.data.s3.Relocation
 import com.github.apognu.s3delver.data.s3.toS3Failure
 import com.github.apognu.s3delver.data.s3.S3Entry
 import com.github.apognu.s3delver.data.s3.S3Failure
+import com.github.apognu.s3delver.data.s3.S3FailureException
 import com.github.apognu.s3delver.data.s3.S3File
 import com.github.apognu.s3delver.data.s3.S3Folder
 import com.github.apognu.s3delver.data.s3.S3Result
 import com.github.apognu.s3delver.data.s3.SortOrder
 import com.github.apognu.s3delver.data.s3.sortEntries
+import com.github.apognu.s3delver.data.transfers.DEFAULT_CONTENT_TYPE
+import com.github.apognu.s3delver.data.transfers.DownloadDestination
+import com.github.apognu.s3delver.data.transfers.LocalFiles
 import com.github.apognu.s3delver.data.transfers.Transfer
+import com.github.apognu.s3delver.data.transfers.contentTypeOf
 import com.github.apognu.s3delver.data.transfers.TransferRepository
 import com.github.apognu.s3delver.data.transfers.TransferStatus
 import com.github.apognu.s3delver.navigation.Browser
@@ -35,7 +42,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -43,18 +50,21 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.milliseconds
 
 private val SEARCH_DEBOUNCE = 300.milliseconds
 private const val MAX_SEARCH_RESULTS = 1_000
+private const val ANY_CONTENT_TYPE = "*/*"
 
 data class BrowserState(
   val path: String,
@@ -73,6 +83,8 @@ data class BrowserState(
   val operation: OperationState? = null,
   val message: BrowserMessage? = null,
   val uploads: List<Transfer> = emptyList(),
+  val opening: OpeningState? = null,
+  val openRequest: OpenRequest? = null,
 ) {
   val selecting: Boolean
     get() = selection.isNotEmpty()
@@ -81,7 +93,7 @@ data class BrowserState(
     get() = entries.filter { it.path in selection }
 }
 
-enum class OperationKind { Delete, Move, Rename }
+enum class OperationKind { Delete, Move, Rename, Download }
 
 data class OperationState(
   val kind: OperationKind,
@@ -97,7 +109,18 @@ sealed interface BrowserMessage {
   data class FolderCreated(val name: String) : BrowserMessage
   data class UploadsQueued(val count: Int) : BrowserMessage
   data class UploadFailed(val name: String) : BrowserMessage
+  data class DownloadsQueued(val count: Int) : BrowserMessage
 }
+
+data class OpeningState(
+  val file: S3File,
+  val transferred: Long = 0,
+)
+
+data class OpenRequest(
+  val uri: Uri,
+  val contentType: String,
+)
 
 data class SearchState(
   val active: Boolean = false,
@@ -136,6 +159,8 @@ private data class Interaction(
   val operation: OperationState? = null,
   val message: BrowserMessage? = null,
   val uploads: List<Transfer> = emptyList(),
+  val opening: OpeningState? = null,
+  val openRequest: OpenRequest? = null,
 )
 
 @HiltViewModel(assistedFactory = BrowserViewModel.Factory::class)
@@ -146,6 +171,8 @@ class BrowserViewModel @AssistedInject constructor(
   private val operations: ObjectOperations,
   private val preferences: BrowserPreferences,
   private val transfers: TransferRepository,
+  private val downloader: ObjectDownloader,
+  private val files: LocalFiles,
 ) : ViewModel(), BrowserActions {
   @AssistedFactory
   interface Factory {
@@ -161,6 +188,7 @@ class BrowserViewModel @AssistedInject constructor(
   private var searchJob: Job? = null
   private var detailsJob: Job? = null
   private var operationJob: Job? = null
+  private var openJob: Job? = null
 
   val searchQuery = TextFieldState()
 
@@ -197,6 +225,8 @@ class BrowserViewModel @AssistedInject constructor(
       operation = interaction.operation,
       message = interaction.message,
       uploads = interaction.uploads,
+      opening = interaction.opening,
+      openRequest = interaction.openRequest,
     )
   }
     .flowOn(Dispatchers.Default)
@@ -232,7 +262,9 @@ class BrowserViewModel @AssistedInject constructor(
     var known: Map<UUID, TransferStatus>? = null
 
     transfers.observe().collect { all ->
-      val here = all.filter { it.bucketId == route.bucketId && ObjectPath.parent(it.path) == route.path }
+      val here = all.filter {
+        it.direction == TransferDirection.Upload && it.bucketId == route.bucketId && ObjectPath.parent(it.path) == route.path
+      }
       val previous = known
 
       known = here.associate { it.id to it.status }
@@ -274,6 +306,78 @@ class BrowserViewModel @AssistedInject constructor(
   }
 
   override fun cancelUpload(id: UUID) = transfers.cancel(id)
+
+  override fun downloadFile(file: S3File, destination: Uri) {
+    closeDetails()
+
+    viewModelScope.launch {
+      val message = try {
+        transfers.download(route.bucketId, listOf(file), ObjectPath.parent(file.path), DownloadDestination.Document(destination))
+        BrowserMessage.DownloadsQueued(1)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        BrowserMessage.OperationFailed(S3Failure.FileUnwritable)
+      }
+
+      interaction.update { it.copy(message = message, selection = emptySet()) }
+    }
+  }
+
+  override fun downloadSelection(destination: Uri) {
+    val entries = state.value.selectedEntries
+
+    runOperation(OperationKind.Download) { bucket ->
+      emit(OperationProgress())
+
+      val objects = operations.files(bucket, entries)
+
+      try {
+        transfers.download(route.bucketId, objects, route.path, DownloadDestination.Tree(destination))
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        throw S3FailureException(S3Failure.FileUnwritable)
+      }
+
+      BrowserMessage.DownloadsQueued(objects.size)
+    }
+  }
+
+  override fun openWith(file: S3File) {
+    val bucket = listing.value.bucket ?: return
+
+    openJob?.cancel()
+
+    openJob = viewModelScope.launch {
+      interaction.update { it.copy(opening = OpeningState(file)) }
+
+      try {
+        val target = withContext(Dispatchers.IO) { files.openCacheFile(file.name) }
+
+        val served = withContext(Dispatchers.IO) { target.outputStream() }.use { output ->
+          downloader.download(bucket, file.path, output) { transferred ->
+            interaction.update { it.copy(opening = it.opening?.copy(transferred = transferred)) }
+          }
+        }
+
+        val contentType = contentTypeOf(file.path) ?: served?.takeUnless { it == DEFAULT_CONTENT_TYPE } ?: ANY_CONTENT_TYPE
+
+        interaction.update { it.copy(opening = null, openRequest = OpenRequest(files.shareable(target), contentType)) }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        interaction.update { it.copy(opening = null, message = BrowserMessage.OperationFailed(e.toS3Failure())) }
+      }
+    }
+  }
+
+  override fun cancelOpening() {
+    openJob?.cancel()
+    interaction.update { it.copy(opening = null) }
+  }
+
+  override fun consumeOpenRequest() = interaction.update { it.copy(openRequest = null) }
 
   override fun openSearch() = search.update { it.copy(active = true) }
 
@@ -369,16 +473,18 @@ class BrowserViewModel @AssistedInject constructor(
   override fun deleteSelection() {
     val entries = state.value.selectedEntries
 
-    runOperation(OperationKind.Delete, BrowserMessage.Deleted(entries.size)) { bucket ->
-      operations.delete(bucket, entries)
+    runOperation(OperationKind.Delete) { bucket ->
+      emitAll(operations.delete(bucket, entries))
+      BrowserMessage.Deleted(entries.size)
     }
   }
 
   override fun renameSelection(name: String) {
     val entry = state.value.selectedEntries.singleOrNull() ?: return
 
-    runOperation(OperationKind.Rename, BrowserMessage.Renamed(name)) { bucket ->
-      operations.relocate(bucket, listOf(Relocation.rename(entry, name)))
+    runOperation(OperationKind.Rename) { bucket ->
+      emitAll(operations.relocate(bucket, listOf(Relocation.rename(entry, name))))
+      BrowserMessage.Renamed(name)
     }
   }
 
@@ -386,8 +492,9 @@ class BrowserViewModel @AssistedInject constructor(
     val entries = state.value.selectedEntries
     val folder = Prefix.normalize(destination)
 
-    runOperation(OperationKind.Move, BrowserMessage.Moved(entries.size)) { bucket ->
-      operations.relocate(bucket, entries.map { Relocation.move(it, folder) })
+    runOperation(OperationKind.Move) { bucket ->
+      emitAll(operations.relocate(bucket, entries.map { Relocation.move(it, folder) }))
+      BrowserMessage.Moved(entries.size)
     }
   }
 
@@ -411,7 +518,7 @@ class BrowserViewModel @AssistedInject constructor(
     }
   }
 
-  private fun runOperation(kind: OperationKind, success: BrowserMessage, operation: (Bucket) -> Flow<OperationProgress>) {
+  private fun runOperation(kind: OperationKind, operation: suspend FlowCollector<OperationProgress>.(Bucket) -> BrowserMessage) {
     val bucket = listing.value.bucket ?: return
 
     if (operationJob?.isActive == true) {
@@ -422,18 +529,22 @@ class BrowserViewModel @AssistedInject constructor(
       interaction.update { it.copy(operation = OperationState(kind)) }
 
       try {
-        operation(bucket).collect { progress ->
+        val progress = FlowCollector<OperationProgress> { progress ->
           interaction.update { it.copy(operation = OperationState(kind, progress)) }
         }
 
-        interaction.update { it.copy(operation = null, selection = emptySet(), message = success) }
+        val message = progress.operation(bucket)
+
+        interaction.update { it.copy(operation = null, selection = emptySet(), message = message) }
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
         interaction.update { it.copy(operation = null, message = BrowserMessage.OperationFailed(e.toS3Failure())) }
       }
 
-      refresh()
+      if (kind != OperationKind.Download) {
+        refresh()
+      }
     }
   }
 

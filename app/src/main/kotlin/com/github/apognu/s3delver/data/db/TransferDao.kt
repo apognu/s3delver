@@ -10,9 +10,15 @@ interface TransferDao {
   @Query("SELECT * FROM transfers ORDER BY created_at DESC")
   fun observeAll(): Flow<List<TransferEntity>>
 
+  @Query("SELECT * FROM transfers")
+  suspend fun all(): List<TransferEntity>
+
   @Query("SELECT * FROM transfers WHERE id = :id")
   suspend fun get(id: String): TransferEntity?
 
   @Insert
   suspend fun insert(transfer: TransferEntity)
+
+  @Query("DELETE FROM transfers WHERE id IN (:ids)")
+  suspend fun delete(ids: List<String>)
 }

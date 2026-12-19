@@ -17,3 +17,6 @@ data class Browser(
   val bucketId: Long,
   val path: String = "",
 ) : NavKey
+
+@Serializable
+data object Transfers : NavKey

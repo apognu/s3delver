@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.AlertDialog
@@ -32,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -58,6 +60,7 @@ fun SelectionTopBar(
   onClear: () -> Unit,
   onSelectAll: () -> Unit,
   onRename: () -> Unit,
+  onDownload: () -> Unit,
   onMove: () -> Unit,
   onDelete: () -> Unit,
 ) {
@@ -77,6 +80,10 @@ fun SelectionTopBar(
         IconButton(onClick = onRename) {
           Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = stringResource(R.string.browser_rename))
         }
+      }
+
+      IconButton(onClick = onDownload) {
+        Icon(Icons.Rounded.Download, contentDescription = stringResource(R.string.browser_download))
       }
 
       IconButton(onClick = onMove) {
@@ -286,6 +293,41 @@ fun OperationDialog(operation: OperationState, onCancel: () -> Unit) {
 }
 
 @Composable
+fun OpeningDialog(opening: OpeningState, onCancel: () -> Unit) {
+  val context = LocalContext.current
+  val size = opening.file.size
+
+  AlertDialog(
+    onDismissRequest = {},
+    properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+    title = { Text(stringResource(R.string.browser_opening, opening.file.name)) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (size <= 0) {
+          LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+        } else {
+          LinearWavyProgressIndicator(
+            progress = { (opening.transferred.toFloat() / size).coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+
+        Text(
+          text = stringResource(R.string.upload_progress, formatSize(context, opening.transferred), formatSize(context, size)),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    },
+    confirmButton = {
+      TextButton(onClick = onCancel) {
+        Text(stringResource(R.string.action_cancel))
+      }
+    },
+  )
+}
+
+@Composable
 fun BrowserMessage.text(): String = when (this) {
   is BrowserMessage.RefreshFailed -> failure.text()
   is BrowserMessage.OperationFailed -> failure.text()
@@ -295,6 +337,7 @@ fun BrowserMessage.text(): String = when (this) {
   is BrowserMessage.FolderCreated -> stringResource(R.string.browser_folder_created, name)
   is BrowserMessage.UploadsQueued -> pluralStringResource(R.plurals.browser_uploads_queued, count, count)
   is BrowserMessage.UploadFailed -> stringResource(R.string.notification_upload_failed, name)
+  is BrowserMessage.DownloadsQueued -> pluralStringResource(R.plurals.browser_downloads_queued, count, count)
 }
 
 private val OperationKind.label: Int
@@ -302,6 +345,7 @@ private val OperationKind.label: Int
     OperationKind.Delete -> R.string.browser_operation_delete
     OperationKind.Move -> R.string.browser_operation_move
     OperationKind.Rename -> R.string.browser_operation_rename
+    OperationKind.Download -> R.string.browser_operation_download
   }
 
 private val NameError.message: Int

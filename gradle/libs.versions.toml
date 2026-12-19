@@ -5,6 +5,7 @@ ksp = "2.3.16"
 hilt = "2.61"
 androidxHilt = "1.4.0"
 androidxCore = "1.20.0"
+androidxDocumentFile = "1.1.0"
 androidxActivity = "1.13.1"
 androidxLifecycle = "2.11.1"
 androidxComposeBom = "2026.12.00"
@@ -21,6 +22,7 @@ junit = "4.13.2"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
+androidx-documentfile = { module = "androidx.documentfile:documentfile", version.ref = "androidxDocumentFile" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivity" }
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "androidxComposeBom" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
