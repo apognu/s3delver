@@ -150,4 +150,40 @@
     <string name="error_name_reserved">This name is reserved</string>
     <string name="s3_error_already_exists">An item named “%1$s” already exists at the destination.</string>
     <string name="s3_error_move_into_itself">A folder cannot be moved into itself.</string>
+    <string name="s3_error_file_unreadable">The file to upload can no longer be read.</string>
+
+    <string name="action_close">Close</string>
+
+    <string name="browser_add_menu">Add</string>
+    <string name="browser_upload">Upload files</string>
+    <plurals name="browser_uploads_queued">
+        <item quantity="one">Uploading %1$d file</item>
+        <item quantity="other">Uploading %1$d files</item>
+    </plurals>
+
+    <string name="upload_waiting">Waiting…</string>
+    <string name="upload_progress">%1$s of %2$s</string>
+    <string name="upload_cancel">Cancel upload</string>
+
+    <string name="transfers_channel">Transfers</string>
+    <string name="transfers_channel_description">Progress of uploads and downloads</string>
+    <string name="notification_waiting">Waiting to upload</string>
+    <string name="notification_uploading">Uploading to %1$s</string>
+    <string name="notification_upload_failed">Could not upload “%1$s”</string>
+
+    <string name="share_label">Upload to S3</string>
+    <plurals name="share_title">
+        <item quantity="one">Upload %1$d file</item>
+        <item quantity="other">Upload %1$d files</item>
+    </plurals>
+    <string name="share_choose_bucket">Choose a bucket</string>
+    <string name="share_no_buckets_title">No buckets yet</string>
+    <string name="share_no_buckets_body">Add a bucket in S3 Delver before sharing files to it.</string>
+    <string name="share_no_folders">No subfolders</string>
+    <string name="share_upload_here">Upload here</string>
+    <string name="share_upload_here_body">Files will be uploaded to “%1$s”.</string>
+    <plurals name="share_queued">
+        <item quantity="one">Uploading %1$d file to %2$s</item>
+        <item quantity="other">Uploading %1$d files to %2$s</item>
+    </plurals>
 </resources>

@@ -293,6 +293,8 @@ fun BrowserMessage.text(): String = when (this) {
   is BrowserMessage.Moved -> pluralStringResource(R.plurals.browser_moved, count, count)
   is BrowserMessage.Renamed -> stringResource(R.string.browser_renamed, name)
   is BrowserMessage.FolderCreated -> stringResource(R.string.browser_folder_created, name)
+  is BrowserMessage.UploadsQueued -> pluralStringResource(R.plurals.browser_uploads_queued, count, count)
+  is BrowserMessage.UploadFailed -> stringResource(R.string.notification_upload_failed, name)
 }
 
 private val OperationKind.label: Int

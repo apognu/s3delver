@@ -9,7 +9,9 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.serialization.Serializable
 
+@Serializable
 sealed interface S3Failure {
   data object InvalidCredentials : S3Failure
   data object AccessDenied : S3Failure
@@ -21,6 +23,7 @@ sealed interface S3Failure {
   data object Tls : S3Failure
   data class AlreadyExists(val name: String) : S3Failure
   data object MoveIntoItself : S3Failure
+  data object FileUnreadable : S3Failure
   data class Other(val message: String?) : S3Failure
 }
 

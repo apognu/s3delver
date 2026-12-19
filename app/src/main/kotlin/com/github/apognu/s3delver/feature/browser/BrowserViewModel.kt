@@ -1,5 +1,6 @@
 package com.github.apognu.s3delver.feature.browser
 
+import android.net.Uri
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.snapshotFlow
@@ -10,6 +11,7 @@ import com.github.apognu.s3delver.data.buckets.BucketRepository
 import com.github.apognu.s3delver.data.prefs.BrowserPreferences
 import com.github.apognu.s3delver.data.s3.ObjectBrowser
 import com.github.apognu.s3delver.data.s3.ObjectDetails
+import com.github.apognu.s3delver.data.s3.ObjectPath
 import com.github.apognu.s3delver.data.s3.ObjectOperations
 import com.github.apognu.s3delver.data.s3.OperationProgress
 import com.github.apognu.s3delver.data.s3.Prefix
@@ -22,6 +24,9 @@ import com.github.apognu.s3delver.data.s3.S3Folder
 import com.github.apognu.s3delver.data.s3.S3Result
 import com.github.apognu.s3delver.data.s3.SortOrder
 import com.github.apognu.s3delver.data.s3.sortEntries
+import com.github.apognu.s3delver.data.transfers.Transfer
+import com.github.apognu.s3delver.data.transfers.TransferRepository
+import com.github.apognu.s3delver.data.transfers.TransferStatus
 import com.github.apognu.s3delver.navigation.Browser
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -44,6 +49,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -66,6 +72,7 @@ data class BrowserState(
   val selection: Set<String> = emptySet(),
   val operation: OperationState? = null,
   val message: BrowserMessage? = null,
+  val uploads: List<Transfer> = emptyList(),
 ) {
   val selecting: Boolean
     get() = selection.isNotEmpty()
@@ -88,6 +95,8 @@ sealed interface BrowserMessage {
   data class Moved(val count: Int) : BrowserMessage
   data class Renamed(val name: String) : BrowserMessage
   data class FolderCreated(val name: String) : BrowserMessage
+  data class UploadsQueued(val count: Int) : BrowserMessage
+  data class UploadFailed(val name: String) : BrowserMessage
 }
 
 data class SearchState(
@@ -126,6 +135,7 @@ private data class Interaction(
   val selection: Set<String> = emptySet(),
   val operation: OperationState? = null,
   val message: BrowserMessage? = null,
+  val uploads: List<Transfer> = emptyList(),
 )
 
 @HiltViewModel(assistedFactory = BrowserViewModel.Factory::class)
@@ -135,6 +145,7 @@ class BrowserViewModel @AssistedInject constructor(
   private val browser: ObjectBrowser,
   private val operations: ObjectOperations,
   private val preferences: BrowserPreferences,
+  private val transfers: TransferRepository,
 ) : ViewModel(), BrowserActions {
   @AssistedFactory
   interface Factory {
@@ -185,6 +196,7 @@ class BrowserViewModel @AssistedInject constructor(
       selection = interaction.selection.filterTo(HashSet()) { it in paths },
       operation = interaction.operation,
       message = interaction.message,
+      uploads = interaction.uploads,
     )
   }
     .flowOn(Dispatchers.Default)
@@ -212,7 +224,56 @@ class BrowserViewModel @AssistedInject constructor(
         }
       }
     }
+
+    viewModelScope.launch { followUploads() }
   }
+
+  private suspend fun followUploads() {
+    var known: Map<UUID, TransferStatus>? = null
+
+    transfers.observe().collect { all ->
+      val here = all.filter { it.bucketId == route.bucketId && ObjectPath.parent(it.path) == route.path }
+      val previous = known
+
+      known = here.associate { it.id to it.status }
+      interaction.update { it.copy(uploads = here.filter { upload -> upload.status.active }) }
+
+      if (previous == null) {
+        return@collect
+      }
+
+      val finished = here.filter { !it.status.active && previous[it.id]?.active != false }
+
+      finished.firstOrNull { it.status == TransferStatus.Failed }?.let { failed ->
+        interaction.update { it.copy(message = BrowserMessage.UploadFailed(failed.name)) }
+      }
+
+      if (finished.any { it.status == TransferStatus.Succeeded }) {
+        refresh()
+      }
+    }
+  }
+
+  override fun uploadFiles(uris: List<Uri>) {
+    if (uris.isEmpty()) {
+      return
+    }
+
+    viewModelScope.launch {
+      val message = try {
+        transfers.upload(route.bucketId, route.path, uris)
+        BrowserMessage.UploadsQueued(uris.size)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        BrowserMessage.OperationFailed(S3Failure.FileUnreadable)
+      }
+
+      interaction.update { it.copy(message = message) }
+    }
+  }
+
+  override fun cancelUpload(id: UUID) = transfers.cancel(id)
 
   override fun openSearch() = search.update { it.copy(active = true) }
 

@@ -1,6 +1,23 @@
 package com.github.apognu.s3delver.feature.browser
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
+import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
+import androidx.core.content.ContextCompat
+import com.github.apognu.s3delver.data.transfers.Transfer
+import java.util.UUID
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -161,6 +178,8 @@ private fun BrowserContent(
     else -> TopBarMode.Browse
   }
 
+  val pickFiles = rememberUploadPicker(onPicked = actions::uploadFiles)
+
   BackHandler(enabled = state.search.active, onBack = actions::closeSearch)
   BackHandler(enabled = state.selecting, onBack = actions::clearSelection)
 
@@ -215,9 +234,10 @@ private fun BrowserContent(
         enter = scaleIn() + fadeIn(),
         exit = scaleOut() + fadeOut(),
       ) {
-        FloatingActionButton(onClick = { dialog = BrowserDialog.NewFolder }) {
-          Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.browser_new_folder))
-        }
+        AddMenu(
+          onUpload = pickFiles,
+          onNewFolder = { dialog = BrowserDialog.NewFolder },
+        )
       }
     },
     snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -266,7 +286,7 @@ private fun BrowserContent(
           }
         }
 
-        state.entries.isEmpty() -> Placeholder(
+        state.entries.isEmpty() && state.uploads.isEmpty() -> Placeholder(
           icon = Icons.Rounded.FolderOpen,
           title = stringResource(R.string.browser_empty_title),
           body = stringResource(R.string.browser_empty_body),
@@ -282,6 +302,7 @@ private fun BrowserContent(
           onOpenFile = actions::openDetails,
           onToggle = actions::toggleSelection,
           onLoadMore = actions::loadMore,
+          onCancelUpload = actions::cancelUpload,
         )
       }
     }
@@ -309,6 +330,73 @@ private fun BrowserContent(
     OperationDialog(operation = operation, onCancel = actions::cancelOperation)
   }
 }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AddMenu(onUpload: () -> Unit, onNewFolder: () -> Unit) {
+  var expanded by rememberSaveable { mutableStateOf(false) }
+
+  BackHandler(enabled = expanded) { expanded = false }
+
+  // The menu reserves its own margins, which would otherwise stack with the ones Scaffold gives the FAB slot.
+  FloatingActionButtonMenu(
+    expanded = expanded,
+    modifier = Modifier.offset(x = 16.dp, y = 16.dp),
+    button = {
+      ToggleFloatingActionButton(checked = expanded, onCheckedChange = { expanded = it }) {
+        val icon by remember { derivedStateOf { if (checkedProgress > 0.5f) Icons.Rounded.Close else Icons.Rounded.Add } }
+
+        Icon(
+          imageVector = icon,
+          contentDescription = stringResource(R.string.browser_add_menu),
+          modifier = Modifier.animateIcon({ checkedProgress }),
+        )
+      }
+    },
+  ) {
+    FloatingActionButtonMenuItem(
+      onClick = {
+        expanded = false
+        onUpload()
+      },
+      text = { Text(stringResource(R.string.browser_upload)) },
+      icon = { Icon(Icons.Rounded.Upload, contentDescription = null) },
+    )
+
+    FloatingActionButtonMenuItem(
+      onClick = {
+        expanded = false
+        onNewFolder()
+      },
+      text = { Text(stringResource(R.string.browser_new_folder)) },
+      icon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
+    )
+  }
+}
+
+@Composable
+private fun rememberUploadPicker(onPicked: (List<Uri>) -> Unit): () -> Unit {
+  val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), onPicked)
+
+  // The picker opens whatever the answer is, since uploads work without notifications.
+  val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    picker.launch(arrayOf("*/*"))
+  }
+
+  val context = LocalContext.current
+
+  return {
+    val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+      ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    if (granted) {
+      picker.launch(arrayOf("*/*"))
+    } else {
+      permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+  }
+}
+
 
 @Composable
 private fun BrowserDialogs(
@@ -454,53 +542,6 @@ private val SortField.label: Int
     SortField.Modified -> R.string.browser_sort_modified
   }
 
-@Composable
-private fun Breadcrumbs(
-  bucketTitle: String,
-  path: String,
-  onOpenFolder: (String) -> Unit,
-) {
-  val ancestors = ObjectPath.ancestors(path)
-
-  Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .horizontalScroll(rememberScrollState(), reverseScrolling = true)
-      .padding(horizontal = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    ancestors.forEachIndexed { index, ancestor ->
-      val current = index == ancestors.lastIndex
-
-      if (index > 0) {
-        Icon(
-          imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-          contentDescription = null,
-          modifier = Modifier.size(18.dp),
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-
-      TextButton(
-        onClick = { onOpenFolder(ancestor) },
-        enabled = !current,
-        contentPadding = PaddingValues(horizontal = 8.dp),
-        colors = ButtonDefaults.textButtonColors(disabledContentColor = MaterialTheme.colorScheme.onSurface),
-      ) {
-        if (index == 0) {
-          Icon(Icons.Rounded.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(Modifier.width(6.dp))
-        }
-
-        Text(
-          text = if (index == 0) bucketTitle else ObjectPath.name(ancestor),
-          maxLines = 1,
-        )
-      }
-    }
-  }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun EntryList(
@@ -510,6 +551,7 @@ private fun EntryList(
   onOpenFile: (S3File) -> Unit,
   onToggle: (S3Entry) -> Unit,
   onLoadMore: () -> Unit,
+  onCancelUpload: (UUID) -> Unit,
 ) {
   val listState = rememberLazyListState()
 
@@ -533,12 +575,27 @@ private fun EntryList(
     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     modifier = Modifier.fillMaxSize(),
   ) {
+    val count = state.uploads.size + state.entries.size
+
+    itemsIndexed(
+      items = state.uploads,
+      key = { _, upload -> upload.id },
+      contentType = { _, _ -> Transfer::class },
+    ) { index, upload ->
+      UploadItem(
+        upload = upload,
+        shapes = ListItemDefaults.segmentedShapes(index, count),
+        onCancel = { onCancelUpload(upload.id) },
+        modifier = Modifier.animateItem(),
+      )
+    }
+
     itemsIndexed(
       items = state.entries,
       key = { _, entry -> entry.path },
       contentType = { _, entry -> entry::class },
     ) { index, entry ->
-      val shapes = ListItemDefaults.segmentedShapes(index, state.entries.size)
+      val shapes = ListItemDefaults.segmentedShapes(state.uploads.size + index, count)
       val selected = entry.path in state.selection
       val onLongClick = { onToggle(entry) }
 

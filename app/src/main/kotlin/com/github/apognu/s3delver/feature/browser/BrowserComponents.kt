@@ -5,29 +5,41 @@ import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,12 +48,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.github.apognu.s3delver.R
+import com.github.apognu.s3delver.data.s3.ObjectPath
 import com.github.apognu.s3delver.data.s3.S3File
 import com.github.apognu.s3delver.data.s3.S3Folder
+import com.github.apognu.s3delver.data.transfers.Transfer
+import com.github.apognu.s3delver.data.transfers.TransferStatus
 import com.github.apognu.s3delver.ui.fileIcon
 
 fun formatSize(context: Context, size: Long): String = Formatter.formatShortFileSize(context, size)
@@ -230,5 +247,101 @@ fun Placeholder(
     Spacer(Modifier.height(24.dp))
 
     action()
+  }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun UploadItem(
+  upload: Transfer,
+  shapes: ListItemShapes,
+  onCancel: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val context = LocalContext.current
+  val fraction = upload.fraction
+
+  val status = when {
+    upload.status == TransferStatus.Queued -> stringResource(R.string.upload_waiting)
+    upload.total != null -> stringResource(R.string.upload_progress, formatSize(context, upload.transferred), formatSize(context, upload.total))
+    else -> formatSize(context, upload.transferred)
+  }
+
+  ListItem(
+    shapes = shapes,
+    colors = entryColors(),
+    modifier = modifier,
+    leadingContent = {
+      EntryIcon(
+        icon = Icons.Rounded.Upload,
+        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+      )
+    },
+    supportingContent = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(status, maxLines = 1)
+
+        if (upload.status == TransferStatus.Running && fraction != null) {
+          LinearWavyProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+        } else {
+          LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+      }
+    },
+    trailingContent = {
+      IconButton(onClick = onCancel) {
+        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.upload_cancel))
+      }
+    },
+  ) {
+    Text(upload.name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+  }
+}
+
+@Composable
+fun Breadcrumbs(
+  bucketTitle: String,
+  path: String,
+  onOpenFolder: (String) -> Unit,
+) {
+  val ancestors = ObjectPath.ancestors(path)
+
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .horizontalScroll(rememberScrollState(), reverseScrolling = true)
+      .padding(horizontal = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    ancestors.forEachIndexed { index, ancestor ->
+      val current = index == ancestors.lastIndex
+
+      if (index > 0) {
+        Icon(
+          imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+          contentDescription = null,
+          modifier = Modifier.size(18.dp),
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+
+      TextButton(
+        onClick = { onOpenFolder(ancestor) },
+        enabled = !current,
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        colors = ButtonDefaults.textButtonColors(disabledContentColor = MaterialTheme.colorScheme.onSurface),
+      ) {
+        if (index == 0) {
+          Icon(Icons.Rounded.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(Modifier.width(6.dp))
+        }
+
+        Text(
+          text = if (index == 0) bucketTitle else ObjectPath.name(ancestor),
+          maxLines = 1,
+        )
+      }
+    }
   }
 }

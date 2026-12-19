@@ -1,8 +1,10 @@
 package com.github.apognu.s3delver.feature.browser
 
+import android.net.Uri
 import com.github.apognu.s3delver.data.s3.S3Entry
 import com.github.apognu.s3delver.data.s3.S3File
 import com.github.apognu.s3delver.data.s3.SortOrder
+import java.util.UUID
 
 interface BrowserActions {
   fun refresh()
@@ -29,6 +31,9 @@ interface BrowserActions {
   fun moveSelection(destination: String)
   fun createFolder(name: String)
   fun cancelOperation()
+
+  fun uploadFiles(uris: List<Uri>)
+  fun cancelUpload(id: UUID)
 }
 
 object PreviewBrowserActions : BrowserActions {
@@ -52,4 +57,6 @@ object PreviewBrowserActions : BrowserActions {
   override fun moveSelection(destination: String) = Unit
   override fun createFolder(name: String) = Unit
   override fun cancelOperation() = Unit
+  override fun uploadFiles(uris: List<Uri>) = Unit
+  override fun cancelUpload(id: UUID) = Unit
 }
