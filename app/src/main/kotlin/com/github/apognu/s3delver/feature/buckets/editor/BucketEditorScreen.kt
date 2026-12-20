@@ -8,7 +8,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -29,11 +28,8 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Visibility
@@ -47,8 +43,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
@@ -266,58 +260,31 @@ private fun BucketFormFields(
 
     val multiple = fields.allBuckets.size > 1
 
-    FormTextField(
+    val bucketError = state.errors[FormField.Bucket]
+
+    BucketNamesField(
       state = fields.bucket,
-      label = R.string.bucket_editor_bucket,
-      error = state.errors[FormField.Bucket],
-      supporting = if (multiple) R.string.bucket_editor_bucket_multiple else R.string.bucket_editor_bucket_supporting,
+      names = fields.buckets,
+      label = stringResource(R.string.bucket_editor_bucket),
+      onRemove = onRemoveBucket,
+      supportingText = bucketError?.let { errorText(it) }
+        ?: stringResource(if (multiple) R.string.bucket_editor_bucket_multiple else R.string.bucket_editor_bucket_supporting),
+      isError = bucketError != null,
       onKeyboardAction = { performDefaultAction ->
         if (fields.bucket.text.isBlank()) performDefaultAction() else onAddBucket()
       },
       trailingIcon = {
-        Row {
-          if (fields.bucket.text.isNotBlank()) {
-            IconButton(onClick = onAddBucket) {
-              Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.bucket_editor_add_bucket))
-            }
+        if (state.probe == ProbeStatus.Discovering) {
+          Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
           }
-
-          if (state.probe == ProbeStatus.Discovering) {
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-              CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            }
-          } else {
-            IconButton(onClick = onDiscover, enabled = !state.probing) {
-              Icon(Icons.Rounded.TravelExplore, contentDescription = stringResource(R.string.bucket_editor_discover))
-            }
+        } else {
+          IconButton(onClick = onDiscover, enabled = !state.probing) {
+            Icon(Icons.Rounded.TravelExplore, contentDescription = stringResource(R.string.bucket_editor_discover))
           }
         }
       },
     )
-
-    AnimatedVisibility(
-      visible = fields.buckets.isNotEmpty(),
-      enter = fadeIn() + expandVertically(),
-      exit = fadeOut() + shrinkVertically(),
-    ) {
-      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        fields.buckets.forEach { name ->
-          InputChip(
-            selected = false,
-            onClick = { onRemoveBucket(name) },
-            label = { Text(name) },
-            leadingIcon = { Icon(Icons.Rounded.Inventory2, contentDescription = null, modifier = Modifier.size(InputChipDefaults.AvatarSize)) },
-            trailingIcon = {
-              Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = stringResource(R.string.bucket_editor_remove_bucket, name),
-                modifier = Modifier.size(InputChipDefaults.IconSize),
-              )
-            },
-          )
-        }
-      }
-    }
 
     FormTextField(
       state = fields.rootPrefix,

@@ -61,7 +61,9 @@ fun BucketForm.validate(fields: Set<FormField> = ALL_FIELDS): Map<FormField, For
 fun isValidBucketName(name: String): Boolean = name.isNotEmpty() && name.none { it == '/' || it.isWhitespace() }
 
 // S3 bucket names cannot contain commas or whitespace, so either safely separates several names typed or pasted at once.
-fun splitBucketNames(input: String): List<String> = input.split(',', ' ', '\n', '\t').map { it.trim() }.filter { it.isNotEmpty() }
+val BUCKET_NAME_SEPARATORS = charArrayOf(',', ' ', '\n', '\t')
+
+fun splitBucketNames(input: String): List<String> = input.split(*BUCKET_NAME_SEPARATORS).map { it.trim() }.filter { it.isNotEmpty() }
 
 fun BucketForm.toConnection(): S3Connection = S3Connection(
   endpoint = Endpoint.normalize(endpoint).orEmpty(),

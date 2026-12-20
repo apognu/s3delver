@@ -67,6 +67,9 @@ class BucketEditorViewModel @AssistedInject constructor(
   private var configId = 0L
   private var probeJob: Job? = null
 
+  // Text rewritten by a commit is not a user edit, and must not clear the error that commit reported.
+  private var committedBucketText: String? = null
+
   val fields = BucketEditorFields()
 
   var state by mutableStateOf(BucketEditorState(mode = mode, loading = route.bucketId != null))
@@ -93,7 +96,7 @@ class BucketEditorViewModel @AssistedInject constructor(
       }
     }
 
-    fields.validated.forEach { (field, text) ->
+    fields.validated.filterKeys { it != FormField.Bucket }.forEach { (field, text) ->
       viewModelScope.launch {
         snapshotFlow { text.text.toString() }.drop(1).collect { onEdited(field) }
       }
@@ -104,12 +107,30 @@ class BucketEditorViewModel @AssistedInject constructor(
     }
 
     viewModelScope.launch {
+      snapshotFlow { fields.bucket.text.toString() }.drop(1).collect { text ->
+        if (text != committedBucketText) {
+          onEdited(FormField.Bucket)
+        }
+
+        committedBucketText = null
+
+        if (text.any { it in BUCKET_NAME_SEPARATORS }) {
+          addBucket()
+        }
+      }
+    }
+
+    viewModelScope.launch {
       snapshotFlow { fields.toForm() }.drop(1).collect { onEdited(null) }
     }
   }
 
   fun addBucket() {
-    if (!fields.commitBucket()) {
+    val committed = fields.commitBucket()
+
+    committedBucketText = fields.bucket.text.toString()
+
+    if (!committed) {
       state = state.copy(errors = state.errors + (FormField.Bucket to FormError.InvalidBucket))
     }
   }

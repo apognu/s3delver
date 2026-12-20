@@ -35,9 +35,8 @@
     <string name="bucket_editor_secret_hide">Hide secret key</string>
     <string name="bucket_editor_bucket">Bucket name</string>
     <string name="bucket_editor_discover">Discover buckets</string>
-    <string name="bucket_editor_bucket_supporting">Separate names with commas to add several buckets sharing these settings</string>
+    <string name="bucket_editor_bucket_supporting">Press space or return after a name to add several buckets sharing these settings</string>
     <string name="bucket_editor_bucket_multiple">These buckets share the same settings and are listed together</string>
-    <string name="bucket_editor_add_bucket">Add bucket</string>
     <string name="bucket_editor_remove_bucket">Remove %1$s</string>
     <string name="bucket_editor_discover_title">Choose buckets</string>
     <string name="bucket_editor_discover_empty">These credentials cannot see any bucket. Type its name instead.</string>

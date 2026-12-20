@@ -34,16 +34,14 @@ class BucketEditorFields {
     get() = (buckets + splitBucketNames(bucket.text.toString())).distinct()
 
   fun commitBucket(): Boolean {
-    val names = splitBucketNames(bucket.text.toString())
+    val (valid, invalid) = splitBucketNames(bucket.text.toString()).partition(::isValidBucketName)
 
-    if (names.isEmpty() || names.any { !isValidBucketName(it) }) {
-      return false
-    }
+    valid.filterNot { it in buckets }.forEach { buckets.add(it) }
 
-    names.filterNot { it in buckets }.forEach { buckets.add(it) }
-    bucket.clearText()
+    // Only one rejected name is kept for correction, since separators between several would commit again.
+    bucket.setTextAndPlaceCursorAtEnd(invalid.firstOrNull().orEmpty())
 
-    return true
+    return invalid.isEmpty()
   }
 
   fun toForm(): BucketForm = BucketForm(
