@@ -36,6 +36,7 @@ fun uploadPartSize(size: Long?): Int {
 @Singleton
 class ObjectUploader @Inject constructor(
   private val clients: S3ClientFactory,
+  private val invalidations: ListingInvalidations,
 ) {
   suspend fun upload(
     bucket: Bucket,
@@ -59,11 +60,11 @@ class ObjectUploader @Inject constructor(
       }
 
       onProgress(first.size.toLong())
-
-      return
+    } else {
+      multipartUpload(client, bucket, key, contentType, first, partSize, input, onProgress)
     }
 
-    multipartUpload(client, bucket, key, contentType, first, partSize, input, onProgress)
+    invalidations.invalidate(bucket.id)
   }
 
   private suspend fun multipartUpload(

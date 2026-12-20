@@ -10,6 +10,7 @@ import com.github.apognu.s3delver.data.buckets.Bucket
 import com.github.apognu.s3delver.data.buckets.BucketRepository
 import com.github.apognu.s3delver.data.prefs.AppSettings
 import com.github.apognu.s3delver.data.prefs.BrowserPreferences
+import com.github.apognu.s3delver.data.s3.ListingInvalidations
 import com.github.apognu.s3delver.data.s3.ObjectBrowser
 import com.github.apognu.s3delver.data.db.TransferDirection
 import com.github.apognu.s3delver.data.s3.ObjectDetails
@@ -200,6 +201,7 @@ class BrowserViewModel @AssistedInject constructor(
   private val downloader: ObjectDownloader,
   private val files: LocalFiles,
   private val presigner: ObjectPresigner,
+  private val invalidations: ListingInvalidations,
 ) : ViewModel(), BrowserActions {
   @AssistedFactory
   interface Factory {
@@ -291,6 +293,7 @@ class BrowserViewModel @AssistedInject constructor(
     }
 
     viewModelScope.launch { followUploads() }
+    viewModelScope.launch { invalidations.observe(route.bucketId).collect { refresh() } }
   }
 
   private suspend fun followUploads() {
@@ -313,10 +316,6 @@ class BrowserViewModel @AssistedInject constructor(
 
       finished.firstOrNull { it.status == TransferStatus.Failed }?.let { failed ->
         interaction.update { it.copy(message = BrowserMessage.UploadFailed(failed.name)) }
-      }
-
-      if (finished.any { it.status == TransferStatus.Succeeded }) {
-        refresh()
       }
     }
   }
@@ -587,7 +586,6 @@ class BrowserViewModel @AssistedInject constructor(
   override fun cancelOperation() {
     operationJob?.cancel()
     interaction.update { it.copy(operation = null) }
-    refresh()
   }
 
   override fun createFolder(name: String) {
@@ -600,7 +598,6 @@ class BrowserViewModel @AssistedInject constructor(
       }
 
       interaction.update { it.copy(message = message) }
-      refresh()
     }
   }
 
@@ -626,10 +623,6 @@ class BrowserViewModel @AssistedInject constructor(
         throw e
       } catch (e: Exception) {
         interaction.update { it.copy(operation = null, message = BrowserMessage.OperationFailed(e.toS3Failure())) }
-      }
-
-      if (kind != OperationKind.Download) {
-        refresh()
       }
     }
   }

@@ -34,8 +34,9 @@ private data class StoredObject(val path: String, val size: Long)
 @Singleton
 class ObjectOperations @Inject constructor(
   private val clients: S3ClientFactory,
+  private val invalidations: ListingInvalidations,
 ) {
-  fun delete(bucket: Bucket, entries: List<S3Entry>): Flow<OperationProgress> = flow {
+  fun delete(bucket: Bucket, entries: List<S3Entry>): Flow<OperationProgress> = changing(bucket) {
     emit(OperationProgress())
 
     val client = clients.client(bucket.connection)
@@ -44,7 +45,7 @@ class ObjectOperations @Inject constructor(
     deleteBatched(client, bucket, paths, OperationProgress(total = paths.size))
   }
 
-  fun relocate(bucket: Bucket, relocations: List<Relocation>): Flow<OperationProgress> = flow {
+  fun relocate(bucket: Bucket, relocations: List<Relocation>): Flow<OperationProgress> = changing(bucket) {
     emit(OperationProgress())
 
     val client = clients.client(bucket.connection)
@@ -85,6 +86,8 @@ class ObjectOperations @Inject constructor(
       key = bucket.rootPrefix + path
       body = ByteStream.fromBytes(ByteArray(0))
     }
+
+    invalidations.invalidate(bucket.id)
   }
 
   suspend fun files(bucket: Bucket, entries: List<S3Entry>): List<S3File> {
@@ -95,6 +98,15 @@ class ObjectOperations @Inject constructor(
       .filterNot { it.path.endsWith("/") }
       .distinctBy { it.path }
       .map { S3File(it.path, it.size, null) }
+  }
+
+  // Failed or cancelled operations may still have changed part of the bucket.
+  private fun changing(bucket: Bucket, block: suspend FlowCollector<OperationProgress>.() -> Unit) = flow {
+    try {
+      block()
+    } finally {
+      invalidations.invalidate(bucket.id)
+    }
   }
 
   private suspend fun FlowCollector<OperationProgress>.deleteBatched(
