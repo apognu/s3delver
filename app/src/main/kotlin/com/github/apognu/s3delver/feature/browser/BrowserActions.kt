@@ -30,6 +30,7 @@ interface BrowserActions {
 
   fun deleteSelection()
   fun renameSelection(name: String)
+  fun startMove()
   fun moveSelection(destination: String)
   fun createFolder(name: String)
   fun cancelOperation()
@@ -68,6 +69,7 @@ object PreviewBrowserActions : BrowserActions {
   override fun clearSelection() = Unit
   override fun deleteSelection() = Unit
   override fun renameSelection(name: String) = Unit
+  override fun startMove() = Unit
   override fun moveSelection(destination: String) = Unit
   override fun createFolder(name: String) = Unit
   override fun cancelOperation() = Unit

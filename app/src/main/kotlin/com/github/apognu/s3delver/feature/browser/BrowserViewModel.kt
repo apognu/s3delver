@@ -36,6 +36,7 @@ import com.github.apognu.s3delver.data.transfers.LocalFiles
 import com.github.apognu.s3delver.data.transfers.Transfer
 import com.github.apognu.s3delver.data.transfers.contentTypeOf
 import com.github.apognu.s3delver.data.transfers.TransferRepository
+import com.github.apognu.s3delver.feature.folders.FolderNavigator
 import com.github.apognu.s3delver.data.transfers.TransferStatus
 import com.github.apognu.s3delver.navigation.Browser
 import dagger.assisted.Assisted
@@ -209,6 +210,8 @@ class BrowserViewModel @AssistedInject constructor(
   private val search = MutableStateFlow(SearchState())
   private val details = MutableStateFlow<DetailsState?>(null)
   private val interaction = MutableStateFlow(Interaction())
+
+  val movePicker = FolderNavigator(viewModelScope, browser, operations)
 
   private var job: Job? = null
   private var searchJob: Job? = null
@@ -563,9 +566,17 @@ class BrowserViewModel @AssistedInject constructor(
     }
   }
 
+  override fun startMove() {
+    val bucket = listing.value.bucket ?: return
+
+    movePicker.open(bucket, route.path)
+  }
+
   override fun moveSelection(destination: String) {
     val entries = state.value.selectedEntries
     val folder = Prefix.normalize(destination)
+
+    movePicker.close()
 
     runOperation(OperationKind.Move) { bucket ->
       emitAll(operations.relocate(bucket, entries.map { Relocation.move(it, folder) }))

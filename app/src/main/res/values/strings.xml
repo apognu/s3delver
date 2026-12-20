@@ -130,8 +130,8 @@
         <item quantity="one">Move %1$d item</item>
         <item quantity="other">Move %1$d items</item>
     </plurals>
-    <string name="browser_move_destination">Destination folder</string>
-    <string name="browser_move_supporting">Relative to the bucket root, leave empty for the root</string>
+    <string name="browser_move_here">Move here</string>
+    <string name="browser_move_here_body">Items will be moved to “%1$s”.</string>
     <string name="browser_delete_single">Delete “%1$s”?</string>
     <plurals name="browser_delete_title">
         <item quantity="one">Delete %1$d item?</item>

@@ -38,14 +38,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.github.apognu.s3delver.R
 import com.github.apognu.s3delver.data.s3.EntryName
 import com.github.apognu.s3delver.data.s3.NameError
 import com.github.apognu.s3delver.data.s3.ObjectPath
-import com.github.apognu.s3delver.data.s3.Prefix
 import com.github.apognu.s3delver.data.s3.S3Entry
 import com.github.apognu.s3delver.data.s3.S3File
 import com.github.apognu.s3delver.ui.text
@@ -177,55 +175,11 @@ fun NameDialog(
 }
 
 @Composable
-fun MoveDialog(
-  count: Int,
-  currentPath: String,
-  onConfirm: (String) -> Unit,
-  onDismiss: () -> Unit,
-) {
-  val destination = rememberTextFieldState(currentPath)
-  val valid = Prefix.normalize(destination.text.toString()) != currentPath
-
-  val confirm = {
-    if (valid) {
-      onConfirm(destination.text.toString())
-    }
-  }
-
-  AlertDialog(
-    onDismissRequest = onDismiss,
-    icon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null) },
-    title = { Text(pluralStringResource(R.plurals.browser_move_title, count, count)) },
-    text = {
-      DialogTextField(
-        state = destination,
-        label = stringResource(R.string.browser_move_destination),
-        supporting = stringResource(R.string.browser_move_supporting),
-        keyboardType = KeyboardType.Uri,
-        onDone = confirm,
-      )
-    },
-    confirmButton = {
-      TextButton(onClick = confirm, enabled = valid) {
-        Text(stringResource(R.string.browser_move))
-      }
-    },
-    dismissButton = {
-      TextButton(onClick = onDismiss) {
-        Text(stringResource(R.string.action_cancel))
-      }
-    },
-  )
-}
-
-@Composable
 private fun DialogTextField(
   state: TextFieldState,
   label: String,
   onDone: () -> Unit,
   error: String? = null,
-  supporting: String? = null,
-  keyboardType: KeyboardType = KeyboardType.Text,
   capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
 ) {
   val focusRequester = remember { FocusRequester() }
@@ -238,12 +192,11 @@ private fun DialogTextField(
     state = state,
     label = { Text(label) },
     isError = error != null,
-    supportingText = (error ?: supporting)?.let { { Text(it) } },
+    supportingText = error?.let { { Text(it) } },
     lineLimits = TextFieldLineLimits.SingleLine,
     keyboardOptions = KeyboardOptions(
       capitalization = capitalization,
       autoCorrectEnabled = false,
-      keyboardType = keyboardType,
       imeAction = ImeAction.Done,
     ),
     onKeyboardAction = { onDone() },

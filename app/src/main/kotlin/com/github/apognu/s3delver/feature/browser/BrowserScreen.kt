@@ -95,6 +95,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.github.apognu.s3delver.feature.folders.FolderPickerActions
+import com.github.apognu.s3delver.feature.folders.FolderPickerState
+import com.github.apognu.s3delver.feature.folders.PreviewFolderPickerActions
 import com.github.apognu.s3delver.R
 import com.github.apognu.s3delver.data.buckets.Bucket
 import com.github.apognu.s3delver.data.s3.Endpoint
@@ -123,11 +126,14 @@ fun BrowserScreen(
   ),
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
+  val movePicker by viewModel.movePicker.state.collectAsStateWithLifecycle()
 
   BrowserContent(
     state = state,
     searchQuery = viewModel.searchQuery,
     actions = viewModel,
+    movePicker = movePicker,
+    movePickerActions = viewModel.movePicker,
     onBack = onBack,
     onOpenFolder = { path ->
       viewModel.closeDetails()
@@ -146,6 +152,8 @@ private fun BrowserContent(
   state: BrowserState,
   searchQuery: TextFieldState,
   actions: BrowserActions,
+  movePicker: FolderPickerState,
+  movePickerActions: FolderPickerActions,
   onBack: () -> Unit,
   onOpenFolder: (String) -> Unit,
   onOpenTransfers: () -> Unit,
@@ -221,7 +229,10 @@ private fun BrowserContent(
                   else -> pickFolder.launch(null)
                 }
               },
-              onMove = { dialog = BrowserDialog.Move },
+              onMove = {
+                actions.startMove()
+                dialog = BrowserDialog.Move
+              },
               onDelete = { dialog = BrowserDialog.Delete },
             )
 
@@ -356,6 +367,8 @@ private fun BrowserContent(
     dialog = dialog,
     state = state,
     actions = actions,
+    movePicker = movePicker,
+    movePickerActions = movePickerActions,
     onDismiss = { dialog = null },
   )
 
@@ -495,6 +508,8 @@ private fun BrowserDialogs(
   dialog: BrowserDialog?,
   state: BrowserState,
   actions: BrowserActions,
+  movePicker: FolderPickerState,
+  movePickerActions: FolderPickerActions,
   onDismiss: () -> Unit,
 ) {
   val selected = state.selectedEntries
@@ -534,12 +549,23 @@ private fun BrowserDialogs(
       )
     }
 
-    BrowserDialog.Move -> MoveDialog(
-      count = selected.size,
-      currentPath = state.path,
-      onConfirm = { destination -> run { actions.moveSelection(destination) } },
-      onDismiss = onDismiss,
-    )
+    BrowserDialog.Move -> {
+      // The picker lives in the view model and is lost with the process, unlike the open dialog.
+      LaunchedEffect(state.bucket, movePicker.bucket) {
+        if (state.bucket != null && movePicker.bucket == null) actions.startMove()
+      }
+
+      MoveSheet(
+        count = selected.size,
+        bucketTitle = state.bucket?.title.orEmpty(),
+        currentPath = state.path,
+        excluded = selected.filterIsInstance<S3Folder>().map { it.path }.toSet(),
+        picker = movePicker,
+        actions = movePickerActions,
+        onMove = { destination -> run { actions.moveSelection(destination) } },
+        onDismiss = onDismiss,
+      )
+    }
 
     BrowserDialog.Delete -> DeleteDialog(
       entries = selected,
@@ -777,6 +803,8 @@ private fun BrowserPreview() {
       state = BrowserState(path = "warehouse/", bucket = previewBucket, entries = previewEntries, loading = false),
       searchQuery = TextFieldState(),
       actions = PreviewBrowserActions,
+      movePicker = FolderPickerState(),
+      movePickerActions = PreviewFolderPickerActions,
       onBack = {},
       onOpenFolder = {},
       onOpenTransfers = {},
@@ -798,6 +826,8 @@ private fun BrowserSelectionPreview() {
       ),
       searchQuery = TextFieldState(),
       actions = PreviewBrowserActions,
+      movePicker = FolderPickerState(),
+      movePickerActions = PreviewFolderPickerActions,
       onBack = {},
       onOpenFolder = {},
       onOpenTransfers = {},
@@ -813,6 +843,8 @@ private fun BrowserEmptyPreview() {
       state = BrowserState(path = "", bucket = previewBucket, loading = false),
       searchQuery = TextFieldState(),
       actions = PreviewBrowserActions,
+      movePicker = FolderPickerState(),
+      movePickerActions = PreviewFolderPickerActions,
       onBack = {},
       onOpenFolder = {},
       onOpenTransfers = {},

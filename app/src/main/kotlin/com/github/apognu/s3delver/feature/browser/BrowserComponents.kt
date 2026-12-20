@@ -44,6 +44,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,6 +61,8 @@ import com.github.apognu.s3delver.data.s3.S3Folder
 import com.github.apognu.s3delver.data.transfers.Transfer
 import com.github.apognu.s3delver.data.transfers.TransferStatus
 import com.github.apognu.s3delver.ui.fileIcon
+
+private const val DISABLED_ALPHA = 0.38f
 
 fun formatSize(context: Context, size: Long): String = Formatter.formatShortFileSize(context, size)
 
@@ -79,14 +82,17 @@ fun FolderItem(
   location: String? = null,
   selected: Boolean = false,
   selecting: Boolean = false,
+  enabled: Boolean = true,
+  containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
   onLongClick: (() -> Unit)? = null,
 ) {
   ListItem(
     selected = selected,
     onClick = onClick,
+    enabled = enabled,
     onLongClick = onLongClick,
     shapes = shapes,
-    colors = entryColors(),
+    colors = entryColors(containerColor),
     modifier = modifier,
     leadingContent = {
       SelectableEntryIcon(
@@ -94,6 +100,7 @@ fun FolderItem(
         selected = selected,
         containerColor = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier.alpha(if (enabled) 1f else DISABLED_ALPHA),
       )
     },
     supportingContent = location?.let {
@@ -153,8 +160,9 @@ fun FileItem(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun entryColors() = ListItemDefaults.segmentedColors(
-  containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+private fun entryColors(containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow) = ListItemDefaults.segmentedColors(
+  containerColor = containerColor,
+  disabledContainerColor = containerColor,
   selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
   selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
   selectedSupportingContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -166,8 +174,9 @@ private fun SelectableEntryIcon(
   selected: Boolean,
   containerColor: Color,
   contentColor: Color,
+  modifier: Modifier = Modifier,
 ) {
-  Crossfade(targetState = selected, label = "entry-icon") { checked ->
+  Crossfade(targetState = selected, label = "entry-icon", modifier = modifier) { checked ->
     if (checked) {
       EntryIcon(
         icon = Icons.Rounded.Check,
