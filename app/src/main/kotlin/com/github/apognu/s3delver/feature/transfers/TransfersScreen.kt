@@ -59,6 +59,7 @@ import com.github.apognu.s3delver.data.transfers.TransferStatus
 import com.github.apognu.s3delver.feature.browser.EntryIcon
 import com.github.apognu.s3delver.feature.browser.Placeholder
 import com.github.apognu.s3delver.feature.browser.formatSize
+import com.github.apognu.s3delver.feature.browser.icon
 import com.github.apognu.s3delver.ui.text
 import com.github.apognu.s3delver.ui.theme.S3DelverTheme
 import java.util.UUID
@@ -77,7 +78,7 @@ fun TransfersScreen(
     onBack = onBack,
     onOpen = { transfer ->
       when (transfer.direction) {
-        TransferDirection.Upload -> onOpenFolder(transfer.bucketId, ObjectPath.parent(transfer.path))
+        TransferDirection.Upload, TransferDirection.Copy -> onOpenFolder(transfer.bucketId, ObjectPath.parent(transfer.path))
         TransferDirection.Download -> context.view(transfer.uri, transfer.contentType)
       }
     },
@@ -223,7 +224,7 @@ private fun TransferItem(
     modifier = modifier,
     leadingContent = {
       EntryIcon(
-        icon = if (transfer.direction == TransferDirection.Upload) Icons.Rounded.Upload else Icons.Rounded.Download,
+        icon = transfer.direction.icon,
         containerColor = if (failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = if (failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
       )
@@ -263,7 +264,6 @@ private fun TransferItem(
 @Composable
 private fun Transfer.status(bucketTitle: String): String {
   val context = LocalContext.current
-  val upload = direction == TransferDirection.Upload
 
   return when (status) {
     TransferStatus.Queued -> stringResource(R.string.transfers_waiting, bucketTitle)
@@ -276,7 +276,11 @@ private fun Transfer.status(bucketTitle: String): String {
     }
 
     TransferStatus.Succeeded -> stringResource(
-      if (upload) R.string.transfers_uploaded else R.string.transfers_downloaded,
+      when (direction) {
+        TransferDirection.Upload -> R.string.transfers_uploaded
+        TransferDirection.Download -> R.string.transfers_downloaded
+        TransferDirection.Copy -> R.string.transfers_copied
+      },
       bucketTitle,
       formatSize(context, total ?: transferred),
     )

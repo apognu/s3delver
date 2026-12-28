@@ -1,6 +1,7 @@
 package com.github.apognu.s3delver.feature.browser
 
 import android.net.Uri
+import com.github.apognu.s3delver.data.buckets.Bucket
 import com.github.apognu.s3delver.data.s3.PresignMethod
 import com.github.apognu.s3delver.data.s3.S3Entry
 import com.github.apognu.s3delver.data.s3.S3File
@@ -32,6 +33,9 @@ interface BrowserActions {
   fun renameSelection(name: String)
   fun startMove()
   fun moveSelection(destination: String)
+  fun startCopy()
+  fun selectDestination(bucket: Bucket)
+  fun copySelection()
   fun createFolder(name: String)
   fun cancelOperation()
 
@@ -72,6 +76,9 @@ object PreviewBrowserActions : BrowserActions {
   override fun renameSelection(name: String) = Unit
   override fun startMove() = Unit
   override fun moveSelection(destination: String) = Unit
+  override fun startCopy() = Unit
+  override fun selectDestination(bucket: Bucket) = Unit
+  override fun copySelection() = Unit
   override fun createFolder(name: String) = Unit
   override fun cancelOperation() = Unit
   override fun uploadFiles(uris: List<Uri>) = Unit

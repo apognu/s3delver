@@ -135,6 +135,20 @@
     </plurals>
     <string name="browser_move_here">Move here</string>
     <string name="browser_move_here_body">Items will be moved to “%1$s”.</string>
+    <string name="browser_copy">Copy</string>
+    <plurals name="browser_copy_title">
+        <item quantity="one">Copy %1$d item</item>
+        <item quantity="other">Copy %1$d items</item>
+    </plurals>
+    <string name="browser_copy_bucket">Choose a bucket</string>
+    <string name="browser_copy_here">Copy here</string>
+    <string name="browser_copy_here_body">Items will be copied to “%1$s”.</string>
+    <string name="browser_operation_copy">Copying…</string>
+    <string name="browser_copied">Copied to “%1$s”</string>
+    <plurals name="browser_copies_queued">
+        <item quantity="one">Copying %1$d file to “%2$s”</item>
+        <item quantity="other">Copying %1$d files to “%2$s”</item>
+    </plurals>
     <string name="browser_delete_single">Delete “%1$s”?</string>
     <plurals name="browser_delete_title">
         <item quantity="one">Delete %1$d item?</item>
@@ -163,7 +177,8 @@
     <string name="error_name_slash">Names cannot contain slashes</string>
     <string name="error_name_reserved">This name is reserved</string>
     <string name="s3_error_already_exists">An item named “%1$s” already exists at the destination.</string>
-    <string name="s3_error_move_into_itself">A folder cannot be moved into itself.</string>
+    <string name="s3_error_move_into_itself">A folder cannot be moved or copied into itself.</string>
+    <string name="s3_error_range_unsupported">This server cannot send part of a file, which this needs.</string>
     <string name="s3_error_read_only">This bucket is set to read-only in the app.</string>
     <string name="s3_error_file_unreadable">The file to upload can no longer be read.</string>
     <string name="s3_error_file_unwritable">The destination file can no longer be written.</string>
@@ -193,7 +208,6 @@
 
     <string name="upload_waiting">Waiting…</string>
     <string name="upload_progress">%1$s of %2$s</string>
-    <string name="upload_cancel">Cancel upload</string>
 
     <string name="browser_download">Download</string>
     <plurals name="browser_downloads_queued">
@@ -214,24 +228,28 @@
     <string name="transfers_active">In progress</string>
     <string name="transfers_finished">Finished</string>
     <string name="transfers_empty_title">No transfers</string>
-    <string name="transfers_empty_body">Uploads and downloads will show up here.</string>
+    <string name="transfers_empty_body">Uploads, downloads and copies will show up here.</string>
     <string name="transfers_cancel">Cancel</string>
     <string name="transfers_retry">Retry</string>
     <string name="transfers_waiting">Waiting… · %1$s</string>
     <string name="transfers_running">%1$s · %2$s</string>
     <string name="transfers_uploaded">Uploaded to %1$s · %2$s</string>
     <string name="transfers_downloaded">Downloaded from %1$s · %2$s</string>
+    <string name="transfers_copied">Copied to %1$s · %2$s</string>
     <string name="transfers_failed">Failed · %1$s</string>
     <string name="transfers_cancelled">Cancelled</string>
 
     <string name="transfers_channel">Transfers</string>
-    <string name="transfers_channel_description">Progress of uploads and downloads</string>
+    <string name="transfers_channel_description">Progress of uploads, downloads and copies</string>
     <string name="notification_waiting_upload">Waiting to upload</string>
     <string name="notification_waiting_download">Waiting to download</string>
     <string name="notification_downloading">Downloading from %1$s</string>
     <string name="notification_download_failed">Could not download “%1$s”</string>
     <string name="notification_downloaded">Download complete</string>
     <string name="notification_downloaded_body">Tap to open “%1$s”</string>
+    <string name="notification_waiting_copy">Waiting to copy</string>
+    <string name="notification_copying">Copying to %1$s</string>
+    <string name="notification_copy_failed">Could not copy “%1$s”</string>
     <string name="notification_uploading">Uploading to %1$s</string>
     <string name="notification_upload_failed">Could not upload “%1$s”</string>
 

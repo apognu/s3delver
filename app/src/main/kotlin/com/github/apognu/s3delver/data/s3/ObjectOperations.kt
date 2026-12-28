@@ -66,13 +66,59 @@ class ObjectOperations @Inject constructor(
     emit(progress)
 
     objects.forEach { (relocation, obj) ->
-      copy(client, bucket, obj, relocation.targetOf(obj.path))
+      copy(client, bucket, obj, bucket, relocation.targetOf(obj.path))
 
       progress = progress.copy(done = progress.done + 1)
       emit(progress)
     }
 
     deleteBatched(client, bucket, objects.map { (_, obj) -> obj.path }, progress)
+  }
+
+  suspend fun planCopy(source: Bucket, entries: List<S3Entry>, target: Bucket, folder: String): CopyPlan {
+    target.requireWritable()
+
+    val client = clients.client(source.connection)
+
+    val objects = entries.flatMap { entry ->
+      val root = copyTarget(source, entry, target, folder) { lookup.exists(target, it) }
+
+      expand(client, source, entry).map { ObjectCopy(S3File(it.path, it.size, null), root + it.path.removePrefix(entry.path)) }
+    }
+
+    val (folders, copies) = objects.partition { it.source.path.endsWith("/") }
+
+    return CopyPlan(
+      source = source,
+      target = target,
+      copies = copies,
+      folders = folders.map { it.target },
+      taken = lookup.existing(target, copies.map { it.target }),
+    )
+  }
+
+  suspend fun resolve(plan: CopyPlan, choices: Map<String, ConflictChoice>): List<ResolvedCopy> {
+    val destinations = resolveDestinations(plan.copies.map { it.target }, plan.taken, choices) { lookup.exists(plan.target, it) }
+
+    return plan.copies.zip(destinations).mapNotNull { (copy, destination) -> destination?.let { ResolvedCopy(copy.source, it) } }
+  }
+
+  fun copy(plan: CopyPlan, copies: List<ResolvedCopy>): Flow<OperationProgress> = changing(plan.target) {
+    val client = clients.client(plan.target.connection)
+    var progress = OperationProgress(total = copies.size)
+
+    emit(progress)
+
+    copies.forEach { (file, destination) ->
+      copy(client, plan.source, StoredObject(file.path, file.size), plan.target, destination.path)
+
+      progress = progress.copy(done = progress.done + 1)
+      emit(progress)
+    }
+  }
+
+  suspend fun createCopiedFolders(plan: CopyPlan) {
+    plan.folders.filterNot { lookup.exists(plan.target, it) }.forEach { putFolder(plan.target, it) }
   }
 
   suspend fun createFolder(bucket: Bucket, path: String): S3Result<Unit> = s3Call {
@@ -82,6 +128,10 @@ class ObjectOperations @Inject constructor(
       throw S3FailureException(S3Failure.AlreadyExists(ObjectPath.name(path)))
     }
 
+    putFolder(bucket, path)
+  }
+
+  private suspend fun putFolder(bucket: Bucket, path: String) {
     clients.client(bucket.connection).putObject {
       this.bucket = bucket.name
       key = bucket.rootPrefix + path
@@ -168,30 +218,38 @@ class ObjectOperations @Inject constructor(
     return objects
   }
 
-  private suspend fun copy(client: S3Client, bucket: Bucket, obj: StoredObject, target: String) {
-    val source = copySource(bucket.name, bucket.rootPrefix + obj.path)
+  private suspend fun copy(client: S3Client, source: Bucket, obj: StoredObject, target: Bucket, path: String) {
+    val from = copySource(source.name, source.rootPrefix + obj.path)
+    val targetKey = target.rootPrefix + path
 
     if (obj.size <= MAX_COPY_SIZE) {
       client.copyObject {
-        this.bucket = bucket.name
-        key = bucket.rootPrefix + target
-        copySource = source
+        bucket = target.name
+        key = targetKey
+        copySource = from
       }
 
       return
     }
 
-    multipartCopy(client, bucket, obj, source, bucket.rootPrefix + target)
+    multipartCopy(client, source, obj, from, target, targetKey)
   }
 
-  private suspend fun multipartCopy(client: S3Client, bucket: Bucket, obj: StoredObject, source: String, targetKey: String) {
+  private suspend fun multipartCopy(
+    client: S3Client,
+    source: Bucket,
+    obj: StoredObject,
+    from: String,
+    target: Bucket,
+    targetKey: String,
+  ) {
     val head = client.headObject {
-      this.bucket = bucket.name
-      key = bucket.rootPrefix + obj.path
+      bucket = source.name
+      key = source.rootPrefix + obj.path
     }
 
     val uploadId = client.createMultipartUpload {
-      this.bucket = bucket.name
+      bucket = target.name
       key = targetKey
       contentType = head.contentType
       cacheControl = head.cacheControl
@@ -204,11 +262,11 @@ class ObjectOperations @Inject constructor(
     try {
       val parts = copyParts(obj.size).mapIndexed { index, range ->
         val response = client.uploadPartCopy {
-          this.bucket = bucket.name
+          bucket = target.name
           key = targetKey
           this.uploadId = uploadId
           partNumber = index + 1
-          copySource = source
+          copySource = from
           copySourceRange = "bytes=${range.first}-${range.last}"
         }
 
@@ -219,7 +277,7 @@ class ObjectOperations @Inject constructor(
       }
 
       client.completeMultipartUpload {
-        this.bucket = bucket.name
+        bucket = target.name
         key = targetKey
         this.uploadId = uploadId
         multipartUpload = CompletedMultipartUpload { this.parts = parts }
@@ -228,7 +286,7 @@ class ObjectOperations @Inject constructor(
       withContext(NonCancellable) {
         runCatching {
           client.abortMultipartUpload {
-            this.bucket = bucket.name
+            bucket = target.name
             key = targetKey
             this.uploadId = uploadId
           }

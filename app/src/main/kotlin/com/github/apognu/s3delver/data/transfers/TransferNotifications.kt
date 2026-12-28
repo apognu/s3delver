@@ -47,6 +47,7 @@ class TransferNotifications @Inject constructor(
     val text = when (direction) {
       TransferDirection.Upload -> R.string.notification_waiting_upload
       TransferDirection.Download -> R.string.notification_waiting_download
+      TransferDirection.Copy -> R.string.notification_waiting_copy
     }
 
     return foreground(id, progress(id, name, direction, context.getString(text), null, null))
@@ -56,6 +57,7 @@ class TransferNotifications @Inject constructor(
     val text = when (direction) {
       TransferDirection.Upload -> R.string.notification_uploading
       TransferDirection.Download -> R.string.notification_downloading
+      TransferDirection.Copy -> R.string.notification_copying
     }
 
     return foreground(id, progress(id, name, direction, context.getString(text, bucket), transferred, total))
@@ -65,6 +67,7 @@ class TransferNotifications @Inject constructor(
     val title = when (direction) {
       TransferDirection.Upload -> R.string.notification_upload_failed
       TransferDirection.Download -> R.string.notification_download_failed
+      TransferDirection.Copy -> R.string.notification_copy_failed
     }
 
     val notification = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -153,6 +156,7 @@ class TransferNotifications @Inject constructor(
     get() = when (this) {
       TransferDirection.Upload -> R.drawable.ic_notification_upload
       TransferDirection.Download -> R.drawable.ic_notification_download
+      TransferDirection.Copy -> R.drawable.ic_notification_copy
     }
 
   // Foreground notifications share the id space, so results get a tag to survive the worker's notification being removed.

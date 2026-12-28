@@ -33,6 +33,19 @@ fun uploadPartSize(size: Long?): Int {
   return maxOf(MIN_PART_SIZE, rounded).toInt()
 }
 
+data class ObjectHeaders(
+  val contentType: String? = null,
+  val cacheControl: String? = null,
+  val contentEncoding: String? = null,
+  val contentDisposition: String? = null,
+  val contentLanguage: String? = null,
+  val metadata: Map<String, String> = emptyMap(),
+)
+
+fun interface ChunkSource {
+  suspend fun next(size: Int): ByteArray
+}
+
 @Singleton
 class ObjectUploader @Inject constructor(
   private val clients: S3ClientFactory,
@@ -45,25 +58,39 @@ class ObjectUploader @Inject constructor(
     size: Long?,
     contentType: String?,
     onProgress: suspend (Long) -> Unit,
+  ) = upload(bucket, path, size, ObjectHeaders(contentType = contentType), { input.readChunk(it) }, onProgress)
+
+  suspend fun upload(
+    bucket: Bucket,
+    path: String,
+    size: Long?,
+    headers: ObjectHeaders,
+    chunks: ChunkSource,
+    onProgress: suspend (Long) -> Unit,
   ) {
     bucket.requireWritable()
 
     val client = clients.client(bucket.connection)
     val key = bucket.rootPrefix + path
     val partSize = uploadPartSize(size)
-    val first = input.readChunk(partSize)
+    val first = chunks.next(partSize)
 
     if (first.size < partSize) {
       client.putObject {
         this.bucket = bucket.name
         this.key = key
-        this.contentType = contentType
+        contentType = headers.contentType
+        cacheControl = headers.cacheControl
+        contentEncoding = headers.contentEncoding
+        contentDisposition = headers.contentDisposition
+        contentLanguage = headers.contentLanguage
+        metadata = headers.metadata
         body = ByteStream.fromBytes(first)
       }
 
       onProgress(first.size.toLong())
     } else {
-      multipartUpload(client, bucket, key, contentType, first, partSize, input, onProgress)
+      multipartUpload(client, bucket, key, headers, first, partSize, chunks, onProgress)
     }
 
     invalidations.invalidate(bucket.id)
@@ -73,16 +100,21 @@ class ObjectUploader @Inject constructor(
     client: S3Client,
     bucket: Bucket,
     key: String,
-    contentType: String?,
+    headers: ObjectHeaders,
     first: ByteArray,
     partSize: Int,
-    input: InputStream,
+    chunks: ChunkSource,
     onProgress: suspend (Long) -> Unit,
   ) {
     val uploadId = client.createMultipartUpload {
       this.bucket = bucket.name
       this.key = key
-      this.contentType = contentType
+      contentType = headers.contentType
+      cacheControl = headers.cacheControl
+      contentEncoding = headers.contentEncoding
+      contentDisposition = headers.contentDisposition
+      contentLanguage = headers.contentLanguage
+      metadata = headers.metadata
     }.uploadId!!
 
     try {
@@ -109,7 +141,7 @@ class ObjectUploader @Inject constructor(
         sent += chunk.size
         onProgress(sent)
 
-        chunk = input.readChunk(partSize)
+        chunk = chunks.next(partSize)
       }
 
       client.completeMultipartUpload {
@@ -134,7 +166,7 @@ class ObjectUploader @Inject constructor(
   }
 }
 
-private suspend fun InputStream.readChunk(size: Int): ByteArray = withContext(Dispatchers.IO) {
+internal suspend fun InputStream.readChunk(size: Int): ByteArray = withContext(Dispatchers.IO) {
   val buffer = ByteArray(size)
   var filled = 0
 

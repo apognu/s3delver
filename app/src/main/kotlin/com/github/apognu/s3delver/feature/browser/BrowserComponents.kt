@@ -25,6 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import com.github.apognu.s3delver.data.db.TransferDirection
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Upload
@@ -259,6 +262,13 @@ fun Placeholder(
   }
 }
 
+val TransferDirection.icon: ImageVector
+  get() = when (this) {
+    TransferDirection.Upload -> Icons.Rounded.Upload
+    TransferDirection.Download -> Icons.Rounded.Download
+    TransferDirection.Copy -> Icons.Rounded.ContentCopy
+  }
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UploadItem(
@@ -282,7 +292,7 @@ fun UploadItem(
     modifier = modifier,
     leadingContent = {
       EntryIcon(
-        icon = Icons.Rounded.Upload,
+        icon = upload.direction.icon,
         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
       )
@@ -300,7 +310,7 @@ fun UploadItem(
     },
     trailingContent = {
       IconButton(onClick = onCancel) {
-        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.upload_cancel))
+        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.transfers_cancel))
       }
     },
   ) {

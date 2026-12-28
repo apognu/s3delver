@@ -129,7 +129,8 @@ fun BrowserScreen(
   ),
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
-  val movePicker by viewModel.movePicker.state.collectAsStateWithLifecycle()
+  val destinationPicker by viewModel.destinationPicker.state.collectAsStateWithLifecycle()
+  val buckets by viewModel.buckets.collectAsStateWithLifecycle()
   val conflict by viewModel.conflicts.prompt.collectAsStateWithLifecycle()
 
   BrowserContent(
@@ -137,8 +138,9 @@ fun BrowserScreen(
     state = if (conflict == null) state else state.copy(operation = null),
     searchQuery = viewModel.searchQuery,
     actions = viewModel,
-    movePicker = movePicker,
-    movePickerActions = viewModel.movePicker,
+    buckets = buckets,
+    destinationPicker = destinationPicker,
+    destinationPickerActions = viewModel.destinationPicker,
     onBack = onBack,
     onOpenFolder = { path ->
       viewModel.closeDetails()
@@ -159,8 +161,9 @@ private fun BrowserContent(
   state: BrowserState,
   searchQuery: TextFieldState,
   actions: BrowserActions,
-  movePicker: FolderPickerState,
-  movePickerActions: FolderPickerActions,
+  buckets: List<Bucket>,
+  destinationPicker: FolderPickerState,
+  destinationPickerActions: FolderPickerActions,
   onBack: () -> Unit,
   onOpenFolder: (String) -> Unit,
   onOpenTransfers: () -> Unit,
@@ -168,7 +171,7 @@ private fun BrowserContent(
   val snackbarHostState = remember { SnackbarHostState() }
   val message = state.message?.text()
   val viewLabel = stringResource(R.string.browser_view)
-  val showsTransfers = state.message is BrowserMessage.UploadsQueued || state.message is BrowserMessage.DownloadsQueued
+  val showsTransfers = state.message is BrowserMessage.UploadsQueued || state.message is BrowserMessage.DownloadsQueued || state.message is BrowserMessage.CopiesQueued
 
   LaunchedEffect(message) {
     if (message != null) {
@@ -228,6 +231,7 @@ private fun BrowserContent(
             TopBarMode.Select -> SelectionTopBar(
               count = state.selection.size,
               canRename = state.selection.size == 1,
+              canCopy = buckets.any { !it.readOnly },
               readOnly = state.readOnly,
               onClear = actions::clearSelection,
               onSelectAll = actions::selectAll,
@@ -237,6 +241,10 @@ private fun BrowserContent(
                   is S3File -> saveFile(single)
                   else -> pickFolder.launch(null)
                 }
+              },
+              onCopy = {
+                actions.startCopy()
+                dialog = BrowserDialog.Copy
               },
               onMove = {
                 actions.startMove()
@@ -378,8 +386,9 @@ private fun BrowserContent(
     dialog = dialog,
     state = state,
     actions = actions,
-    movePicker = movePicker,
-    movePickerActions = movePickerActions,
+    buckets = buckets,
+    destinationPicker = destinationPicker,
+    destinationPickerActions = destinationPickerActions,
     onDismiss = { dialog = null },
   )
 
@@ -538,8 +547,9 @@ private fun BrowserDialogs(
   dialog: BrowserDialog?,
   state: BrowserState,
   actions: BrowserActions,
-  movePicker: FolderPickerState,
-  movePickerActions: FolderPickerActions,
+  buckets: List<Bucket>,
+  destinationPicker: FolderPickerState,
+  destinationPickerActions: FolderPickerActions,
   onDismiss: () -> Unit,
 ) {
   val selected = state.selectedEntries
@@ -581,18 +591,39 @@ private fun BrowserDialogs(
 
     BrowserDialog.Move -> {
       // The picker lives in the view model and is lost with the process, unlike the open dialog.
-      LaunchedEffect(state.bucket, movePicker.bucket) {
-        if (state.bucket != null && movePicker.bucket == null) actions.startMove()
+      LaunchedEffect(state.bucket, destinationPicker.bucket) {
+        if (state.bucket != null && destinationPicker.bucket == null) actions.startMove()
       }
 
-      MoveSheet(
+      DestinationSheet(
+        mode = DestinationMode.Move,
         count = selected.size,
-        bucketTitle = state.bucket?.title.orEmpty(),
         currentPath = state.path,
         excluded = selected.filterIsInstance<S3Folder>().map { it.path }.toSet(),
-        picker = movePicker,
-        actions = movePickerActions,
-        onMove = { destination -> run { actions.moveSelection(destination) } },
+        picker = destinationPicker,
+        actions = destinationPickerActions,
+        buckets = buckets,
+        onSelectBucket = actions::selectDestination,
+        onConfirm = { run { actions.moveSelection(destinationPicker.path) } },
+        onDismiss = onDismiss,
+      )
+    }
+
+    BrowserDialog.Copy -> {
+      LaunchedEffect(state.bucket, buckets, destinationPicker.bucket) {
+        if (state.bucket != null && destinationPicker.bucket == null) actions.startCopy()
+      }
+
+      DestinationSheet(
+        mode = DestinationMode.Copy,
+        count = selected.size,
+        currentPath = state.path,
+        excluded = if (destinationPicker.bucket?.id == state.bucket?.id) selected.filterIsInstance<S3Folder>().map { it.path }.toSet() else emptySet(),
+        picker = destinationPicker,
+        actions = destinationPickerActions,
+        buckets = buckets,
+        onSelectBucket = actions::selectDestination,
+        onConfirm = { run(actions::copySelection) },
         onDismiss = onDismiss,
       )
     }
@@ -840,8 +871,9 @@ private fun BrowserPreview() {
       state = BrowserState(path = "warehouse/", bucket = previewBucket, entries = previewEntries, loading = false),
       searchQuery = TextFieldState(),
       actions = PreviewBrowserActions,
-      movePicker = FolderPickerState(),
-      movePickerActions = PreviewFolderPickerActions,
+      buckets = listOf(previewBucket),
+      destinationPicker = FolderPickerState(),
+      destinationPickerActions = PreviewFolderPickerActions,
       onBack = {},
       onOpenFolder = {},
       onOpenTransfers = {},
@@ -863,8 +895,9 @@ private fun BrowserSelectionPreview() {
       ),
       searchQuery = TextFieldState(),
       actions = PreviewBrowserActions,
-      movePicker = FolderPickerState(),
-      movePickerActions = PreviewFolderPickerActions,
+      buckets = listOf(previewBucket),
+      destinationPicker = FolderPickerState(),
+      destinationPickerActions = PreviewFolderPickerActions,
       onBack = {},
       onOpenFolder = {},
       onOpenTransfers = {},
@@ -880,8 +913,9 @@ private fun BrowserEmptyPreview() {
       state = BrowserState(path = "", bucket = previewBucket, loading = false),
       searchQuery = TextFieldState(),
       actions = PreviewBrowserActions,
-      movePicker = FolderPickerState(),
-      movePickerActions = PreviewFolderPickerActions,
+      buckets = listOf(previewBucket),
+      destinationPicker = FolderPickerState(),
+      destinationPickerActions = PreviewFolderPickerActions,
       onBack = {},
       onOpenFolder = {},
       onOpenTransfers = {},

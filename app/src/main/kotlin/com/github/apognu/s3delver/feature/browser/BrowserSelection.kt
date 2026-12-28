@@ -1,6 +1,7 @@
 package com.github.apognu.s3delver.feature.browser
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
@@ -10,11 +11,15 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -28,7 +33,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -48,18 +56,20 @@ import com.github.apognu.s3delver.data.s3.S3Entry
 import com.github.apognu.s3delver.data.s3.S3File
 import com.github.apognu.s3delver.ui.text
 
-enum class BrowserDialog { Delete, Rename, Move, NewFolder, UploadLink }
+enum class BrowserDialog { Delete, Rename, Move, Copy, NewFolder, UploadLink }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SelectionTopBar(
   count: Int,
   canRename: Boolean,
+  canCopy: Boolean,
   readOnly: Boolean,
   onClear: () -> Unit,
   onSelectAll: () -> Unit,
   onRename: () -> Unit,
   onDownload: () -> Unit,
+  onCopy: () -> Unit,
   onMove: () -> Unit,
   onDelete: () -> Unit,
 ) {
@@ -71,18 +81,14 @@ fun SelectionTopBar(
       }
     },
     actions = {
-      IconButton(onClick = onSelectAll) {
-        Icon(Icons.Rounded.SelectAll, contentDescription = stringResource(R.string.browser_select_all))
-      }
-
-      if (canRename && !readOnly) {
-        IconButton(onClick = onRename) {
-          Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = stringResource(R.string.browser_rename))
-        }
-      }
-
       IconButton(onClick = onDownload) {
         Icon(Icons.Rounded.Download, contentDescription = stringResource(R.string.browser_download))
+      }
+
+      if (canCopy) {
+        IconButton(onClick = onCopy) {
+          Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.browser_copy))
+        }
       }
 
       if (!readOnly) {
@@ -94,9 +100,44 @@ fun SelectionTopBar(
           Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_delete))
         }
       }
+
+      SelectionMenu(onSelectAll = onSelectAll, onRename = onRename.takeIf { canRename && !readOnly })
     },
     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
   )
+}
+
+@Composable
+private fun SelectionMenu(onSelectAll: () -> Unit, onRename: (() -> Unit)?) {
+  var open by remember { mutableStateOf(false) }
+
+  Box {
+    IconButton(onClick = { open = true }) {
+      Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.action_more))
+    }
+
+    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+      DropdownMenuItem(
+        text = { Text(stringResource(R.string.browser_select_all)) },
+        leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null) },
+        onClick = {
+          open = false
+          onSelectAll()
+        },
+      )
+
+      if (onRename != null) {
+        DropdownMenuItem(
+          text = { Text(stringResource(R.string.browser_rename)) },
+          leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = null) },
+          onClick = {
+            open = false
+            onRename()
+          },
+        )
+      }
+    }
+  }
 }
 
 @Composable
@@ -289,11 +330,14 @@ fun BrowserMessage.text(): String = when (this) {
   is BrowserMessage.OperationFailed -> failure.text()
   is BrowserMessage.Deleted -> pluralStringResource(R.plurals.browser_deleted, count, count)
   is BrowserMessage.Moved -> pluralStringResource(R.plurals.browser_moved, count, count)
+  is BrowserMessage.Copied -> stringResource(R.string.browser_copied, destination)
+  is BrowserMessage.CopiesQueued -> pluralStringResource(R.plurals.browser_copies_queued, count, count, destination)
   is BrowserMessage.Renamed -> stringResource(R.string.browser_renamed, name)
   is BrowserMessage.FolderCreated -> stringResource(R.string.browser_folder_created, name)
   BrowserMessage.NothingToUpload -> stringResource(R.string.browser_upload_folder_empty)
   is BrowserMessage.UploadsQueued -> pluralStringResource(R.plurals.browser_uploads_queued, count, count)
   is BrowserMessage.UploadFailed -> stringResource(R.string.notification_upload_failed, name)
+  is BrowserMessage.CopyFailed -> stringResource(R.string.notification_copy_failed, name)
   is BrowserMessage.DownloadsQueued -> pluralStringResource(R.plurals.browser_downloads_queued, count, count)
 }
 
@@ -301,6 +345,7 @@ private val OperationKind.label: Int
   get() = when (this) {
     OperationKind.Delete -> R.string.browser_operation_delete
     OperationKind.Move -> R.string.browser_operation_move
+    OperationKind.Copy -> R.string.browser_operation_copy
     OperationKind.Rename -> R.string.browser_operation_rename
     OperationKind.Upload -> R.string.browser_operation_upload
     OperationKind.Download -> R.string.browser_operation_download

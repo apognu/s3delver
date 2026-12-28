@@ -14,7 +14,9 @@ import com.github.apognu.s3delver.data.db.TransferDirection
 import com.github.apognu.s3delver.data.db.TransferEntity
 import com.github.apognu.s3delver.data.prefs.AppSettings
 import com.github.apognu.s3delver.data.s3.ConflictChoice
+import com.github.apognu.s3delver.data.s3.CopyPlan
 import com.github.apognu.s3delver.data.s3.ObjectLookup
+import com.github.apognu.s3delver.data.s3.ResolvedCopy
 import com.github.apognu.s3delver.data.s3.S3Failure
 import com.github.apognu.s3delver.data.s3.S3FailureException
 import com.github.apognu.s3delver.data.s3.S3File
@@ -116,6 +118,26 @@ class TransferRepository @Inject constructor(
     return destinations.count { it != null }
   }
 
+  suspend fun copy(plan: CopyPlan, copies: List<ResolvedCopy>) {
+    copies.forEach { (file, destination) ->
+      enqueue(
+        TransferEntity(
+          id = "",
+          direction = TransferDirection.Copy,
+          bucketId = plan.target.id,
+          path = destination.path,
+          uri = "",
+          size = file.size,
+          contentType = null,
+          createdAt = System.currentTimeMillis(),
+          overwrite = destination.overwrite,
+          sourceBucketId = plan.source.id,
+          sourcePath = file.path,
+        ),
+      )
+    }
+  }
+
   suspend fun download(bucketId: Long, objects: List<S3File>, base: String, destination: DownloadDestination) {
     val types = objects.map { contentTypeOf(it.path) ?: DEFAULT_CONTENT_TYPE }
 
@@ -176,7 +198,7 @@ class TransferRepository @Inject constructor(
       .filterNot { it.state.isFinished }
       .mapTo(HashSet()) { it.id.toString() }
 
-  private suspend fun incomingPaths(bucketId: Long): Set<String> {
+  suspend fun incomingPaths(bucketId: Long): Set<String> {
     val active = activeIds()
 
     return dao.all()
@@ -188,6 +210,7 @@ class TransferRepository @Inject constructor(
     val worker: KClass<out ListenableWorker> = when (entity.direction) {
       TransferDirection.Upload -> UploadWorker::class
       TransferDirection.Download -> DownloadWorker::class
+      TransferDirection.Copy -> CopyWorker::class
     }
 
     val network = if (settings.settings.value.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED

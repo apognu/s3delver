@@ -107,7 +107,7 @@ data class BrowserState(
     get() = entries.filter { it.path in selection }
 }
 
-enum class OperationKind { Delete, Move, Rename, Upload, Download }
+enum class OperationKind { Delete, Move, Copy, Rename, Upload, Download }
 
 data class OperationState(
   val kind: OperationKind,
@@ -119,11 +119,14 @@ sealed interface BrowserMessage {
   data class OperationFailed(val failure: S3Failure) : BrowserMessage
   data class Deleted(val count: Int) : BrowserMessage
   data class Moved(val count: Int) : BrowserMessage
+  data class Copied(val destination: String) : BrowserMessage
+  data class CopiesQueued(val count: Int, val destination: String) : BrowserMessage
   data class Renamed(val name: String) : BrowserMessage
   data class FolderCreated(val name: String) : BrowserMessage
   data object NothingToUpload : BrowserMessage
   data class UploadsQueued(val count: Int) : BrowserMessage
   data class UploadFailed(val name: String) : BrowserMessage
+  data class CopyFailed(val name: String) : BrowserMessage
   data class DownloadsQueued(val count: Int) : BrowserMessage
 }
 
@@ -221,7 +224,8 @@ class BrowserViewModel @AssistedInject constructor(
   private val details = MutableStateFlow<DetailsState?>(null)
   private val interaction = MutableStateFlow(Interaction())
 
-  val movePicker = FolderNavigator(viewModelScope, browser, operations)
+  val destinationPicker = FolderNavigator(viewModelScope, browser, operations)
+  val buckets: StateFlow<List<Bucket>> = repository.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
   val conflicts = ConflictResolver()
 
   private var job: Job? = null
@@ -319,7 +323,7 @@ class BrowserViewModel @AssistedInject constructor(
 
     transfers.observe().collect { all ->
       val here = all.filter {
-        it.direction == TransferDirection.Upload && it.bucketId == route.bucketId && ObjectPath.parent(it.path) == route.path
+        it.direction != TransferDirection.Download && it.bucketId == route.bucketId && ObjectPath.parent(it.path) == route.path
       }
       val previous = known
 
@@ -333,7 +337,9 @@ class BrowserViewModel @AssistedInject constructor(
       val finished = here.filter { !it.status.active && previous[it.id]?.active != false }
 
       finished.firstOrNull { it.status == TransferStatus.Failed }?.let { failed ->
-        interaction.update { it.copy(message = BrowserMessage.UploadFailed(failed.name)) }
+        val message = if (failed.direction == TransferDirection.Copy) BrowserMessage.CopyFailed(failed.name) else BrowserMessage.UploadFailed(failed.name)
+
+        interaction.update { it.copy(message = message) }
       }
     }
   }
@@ -608,14 +614,57 @@ class BrowserViewModel @AssistedInject constructor(
   override fun startMove() {
     val bucket = listing.value.bucket ?: return
 
-    movePicker.open(bucket, route.path)
+    destinationPicker.open(bucket, route.path)
+  }
+
+  override fun startCopy() {
+    val bucket = listing.value.bucket ?: return
+
+    if (bucket.readOnly) {
+      buckets.value.firstOrNull { !it.readOnly }?.let { destinationPicker.open(it) }
+    } else {
+      destinationPicker.open(bucket, route.path)
+    }
+  }
+
+  override fun selectDestination(bucket: Bucket) = destinationPicker.open(bucket)
+
+  override fun copySelection() {
+    val entries = state.value.selectedEntries
+    val picker = destinationPicker.state.value
+    val target = picker.bucket ?: return
+    val destination = ObjectPath.name(picker.path).ifEmpty { target.title }
+
+    destinationPicker.close()
+
+    runOperation(OperationKind.Copy) { source ->
+      emit(OperationProgress())
+
+      val plan = operations.planCopy(source, entries, target, picker.path).let { it.copy(taken = it.taken + transfers.incomingPaths(target.id)) }
+      val choices = conflicts.ask(plan.conflicts) ?: return@runOperation null
+      val copies = operations.resolve(plan, choices)
+
+      if (plan.serverSide) {
+        emitAll(operations.copy(plan, copies))
+      } else {
+        transfers.copy(plan, copies)
+      }
+
+      operations.createCopiedFolders(plan)
+
+      when {
+        copies.isEmpty() && plan.folders.isEmpty() -> null
+        plan.serverSide || copies.isEmpty() -> BrowserMessage.Copied(destination)
+        else -> BrowserMessage.CopiesQueued(copies.size, destination)
+      }
+    }
   }
 
   override fun moveSelection(destination: String) {
     val entries = state.value.selectedEntries
     val folder = Prefix.normalize(destination)
 
-    movePicker.close()
+    destinationPicker.close()
 
     runOperation(OperationKind.Move) { bucket ->
       emitAll(operations.relocate(bucket, entries.map { Relocation.move(it, folder) }))

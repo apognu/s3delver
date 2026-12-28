@@ -47,8 +47,9 @@ The screenshots use made-up data served by a local test server.
 
 ### Managing files
 
-- Select several items with a long press, then download, move or delete them in one go. Rename works on a single item.
+- Select several items with a long press, then download, copy, move or delete them in one go. Rename works on a single item.
 - Moving uses a small folder browser, where you can also create the destination folder.
+- Copy to another folder or another bucket. Buckets sharing a connection are copied by the server itself. Between two different servers, files go through the phone as background transfers, keeping their content type and metadata.
 - Folders are handled recursively. Copies larger than 5 GB use multipart copy.
 - Create empty folders.
 
@@ -105,6 +106,6 @@ Run the checks with:
 - MVVM with `StateFlow`, Hilt for dependency injection
 - AWS SDK for Kotlin with the OkHttp engine
 - Room for bucket configurations and transfer history
-- WorkManager foreground workers for uploads and downloads
+- WorkManager foreground workers for uploads, downloads and copies between servers
 - Storage Access Framework for reading and writing files, without storage permissions
 - ZXing for QR codes
