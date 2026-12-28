@@ -39,7 +39,7 @@ The screenshots use made-up data served by a local test server.
 
 ### Browsing
 
-- Folders first, with type icons, sizes and dates. Sort by name, size or last modified.
+- Folders first, with thumbnails or type icons, sizes and dates. Sort by name, size or last modified.
 - Breadcrumbs, system back goes up one folder, pull to refresh, paginated listings for large folders.
 - Filter the current folder, or search every subfolder recursively. The recursive search shows its progress and can be stopped.
 - See the metadata of a file: size, content type, ETag, storage class, encryption, user metadata. Tap any value to copy it.
@@ -75,6 +75,7 @@ The screenshots use made-up data served by a local test server.
 - Light, dark or system theme, dynamic color, and a pure black dark theme.
 - Wi-Fi only transfers and the number of parallel transfers.
 - Default expiry for presigned links.
+- Thumbnails always, on Wi-Fi only or never, and up to a chosen file size, since each image has to be downloaded once to make its thumbnail.
 
 ## Requirements
 

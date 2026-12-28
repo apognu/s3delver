@@ -335,6 +335,15 @@
   <string name="settings_show_hidden">Show hidden files</string>
   <string name="settings_show_hidden_body">Show files and folders starting with a dot</string>
   <string name="settings_default_expiry">Default link expiry</string>
+  <string name="settings_thumbnails">Thumbnails</string>
+  <string name="settings_thumbnails_show">Show thumbnails</string>
+  <string name="settings_thumbnails_body">Each image is downloaded once to make its thumbnail</string>
+  <string name="settings_thumbnails_always">Always</string>
+  <string name="settings_thumbnails_never">Never</string>
+  <string name="settings_thumbnails_max_size">Largest image to download</string>
+  <string name="settings_megabytes">%1$d MB</string>
+  <string name="settings_image_cache">Image cache</string>
+  <string name="settings_image_cache_clear">Clear</string>
   <string name="settings_about">About</string>
   <string name="settings_version">Version</string>
   <string name="settings_licenses">Open source licenses</string>

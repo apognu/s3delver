@@ -835,6 +835,7 @@ private fun EntryList(
           onClick = { if (state.selecting) onToggle(entry) else onOpenFile(entry) },
           modifier = Modifier.animateItem(),
           selected = selected,
+          thumbnail = state.thumbnail(entry),
           onLongClick = onLongClick,
         )
       }

@@ -8,6 +8,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.apognu.s3delver.data.buckets.Bucket
 import com.github.apognu.s3delver.data.buckets.BucketRepository
+import com.github.apognu.s3delver.data.NetworkMonitor
+import com.github.apognu.s3delver.data.images.ObjectThumbnail
+import com.github.apognu.s3delver.data.images.ThumbnailPolicy
+import com.github.apognu.s3delver.data.images.thumbnailPolicy
 import com.github.apognu.s3delver.data.prefs.AppSettings
 import com.github.apognu.s3delver.data.prefs.BrowserPreferences
 import com.github.apognu.s3delver.data.prefs.TapAction
@@ -79,6 +83,7 @@ data class BrowserState(
   val entries: List<S3Entry> = emptyList(),
   val sort: SortOrder = SortOrder(),
   val tapAction: TapAction = TapAction.Details,
+  val thumbnails: ThumbnailPolicy = ThumbnailPolicy(),
   val loading: Boolean = true,
   val refreshing: Boolean = false,
   val loadingMore: Boolean = false,
@@ -100,6 +105,9 @@ data class BrowserState(
 
   val readOnly: Boolean
     get() = bucket?.readOnly == true
+
+  fun thumbnail(file: S3File): ObjectThumbnail? =
+    bucket?.takeIf { thumbnails.accepts(file) }?.let { ObjectThumbnail(it, file, thumbnails.download) }
 
   val selectedEntries: List<S3Entry>
     get() = entries.filter { it.path in selection }
@@ -192,6 +200,7 @@ private data class Display(
   val sort: SortOrder,
   val showHidden: Boolean,
   val tapAction: TapAction,
+  val thumbnails: ThumbnailPolicy,
 )
 
 @HiltViewModel(assistedFactory = BrowserViewModel.Factory::class)
@@ -202,6 +211,7 @@ class BrowserViewModel @AssistedInject constructor(
   private val operations: ObjectOperations,
   private val preferences: BrowserPreferences,
   private val settings: AppSettings,
+  private val network: NetworkMonitor,
   private val transfers: TransferRepository,
   private val opener: FileOpener,
   private val presigner: ObjectPresigner,
@@ -230,7 +240,9 @@ class BrowserViewModel @AssistedInject constructor(
 
   val searchQuery = TextFieldState()
 
-  private val display = combine(preferences.sort, settings.settings) { sort, settings -> Display(sort, settings.showHidden, settings.tapAction) }
+  private val display = combine(preferences.sort, settings.settings, network.unmetered) { sort, settings, unmetered ->
+    Display(sort, settings.showHidden, settings.tapAction, settings.thumbnailPolicy(unmetered))
+  }
 
   val state: StateFlow<BrowserState> = combine(
     listing,
@@ -238,7 +250,7 @@ class BrowserViewModel @AssistedInject constructor(
     search,
     details,
     interaction,
-  ) { listing, (sort, showHidden, tapAction), search, details, interaction ->
+  ) { listing, (sort, showHidden, tapAction, thumbnails), search, details, interaction ->
     val entries = sortEntries(listing.folders, listing.files, sort)
       .filter { showHidden || !ObjectPath.hidden(it.path, route.path) }
 
@@ -258,6 +270,7 @@ class BrowserViewModel @AssistedInject constructor(
       details = details,
       sort = sort,
       tapAction = tapAction,
+      thumbnails = thumbnails,
       loading = listing.loading,
       refreshing = listing.refreshing,
       loadingMore = listing.loadingMore,

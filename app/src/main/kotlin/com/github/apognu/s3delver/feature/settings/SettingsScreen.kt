@@ -14,11 +14,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
@@ -66,10 +69,13 @@ import com.github.apognu.s3delver.R
 import com.github.apognu.s3delver.data.prefs.MAX_PARALLEL_TRANSFERS
 import com.github.apognu.s3delver.data.prefs.MIN_PARALLEL_TRANSFERS
 import com.github.apognu.s3delver.data.prefs.Settings
+import com.github.apognu.s3delver.data.prefs.THUMBNAIL_MAX_SIZES
 import com.github.apognu.s3delver.data.prefs.TapAction
 import com.github.apognu.s3delver.data.prefs.ThemeMode
+import com.github.apognu.s3delver.data.prefs.ThumbnailMode
 import com.github.apognu.s3delver.data.s3.ExpiryPreset
 import com.github.apognu.s3delver.feature.browser.expiryLabel
+import com.github.apognu.s3delver.feature.browser.formatSize
 import com.github.apognu.s3delver.ui.theme.S3DelverTheme
 import kotlin.math.roundToInt
 
@@ -91,13 +97,16 @@ fun SettingsScreen(
 ) {
   val settings by viewModel.state.collectAsStateWithLifecycle()
 
-  SettingsContent(settings = settings, actions = viewModel, onBack = onBack)
+  val cacheSize by viewModel.cacheSize.collectAsStateWithLifecycle()
+
+  SettingsContent(settings = settings, cacheSize = cacheSize, actions = viewModel, onBack = onBack)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SettingsContent(
   settings: Settings,
+  cacheSize: Long?,
   actions: SettingsActions,
   onBack: () -> Unit,
 ) {
@@ -267,6 +276,71 @@ private fun SettingsContent(
           colors = settingsColors(),
         ) {
           Text(stringResource(R.string.settings_default_expiry))
+        }
+      }
+
+      section(R.string.settings_thumbnails)
+
+      item {
+        ListItem(
+          leadingContent = { Icon(Icons.Rounded.Image, contentDescription = null) },
+          supportingContent = {
+            Column {
+              Text(stringResource(R.string.settings_thumbnails_body))
+
+              ConnectedChoice(
+                options = ThumbnailMode.entries,
+                selected = settings.thumbnails,
+                label = { stringResource(it.label) },
+                onSelect = actions::setThumbnails,
+              )
+            }
+          },
+          shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
+          colors = settingsColors(),
+        ) {
+          Text(stringResource(R.string.settings_thumbnails_show))
+        }
+      }
+
+      item {
+        ListItem(
+          leadingContent = { Icon(Icons.Rounded.PhotoSizeSelectLarge, contentDescription = null) },
+          supportingContent = {
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              modifier = Modifier.padding(top = 4.dp),
+            ) {
+              THUMBNAIL_MAX_SIZES.forEach { megabytes ->
+                FilterChip(
+                  selected = settings.thumbnailMaxSize == megabytes,
+                  onClick = { actions.setThumbnailMaxSize(megabytes) },
+                  enabled = settings.thumbnails != ThumbnailMode.Never,
+                  label = { Text(stringResource(R.string.settings_megabytes, megabytes)) },
+                )
+              }
+            }
+          },
+          shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
+          colors = settingsColors(),
+        ) {
+          Text(stringResource(R.string.settings_thumbnails_max_size))
+        }
+      }
+
+      item {
+        ListItem(
+          leadingContent = { Icon(Icons.Rounded.CleaningServices, contentDescription = null) },
+          supportingContent = { Text(cacheSize?.let { formatSize(context, it) }.orEmpty()) },
+          trailingContent = {
+            TextButton(onClick = actions::clearImageCache, enabled = cacheSize != null && cacheSize > 0) {
+              Text(stringResource(R.string.settings_image_cache_clear))
+            }
+          },
+          shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3),
+          colors = settingsColors(),
+        ) {
+          Text(stringResource(R.string.settings_image_cache))
         }
       }
 
@@ -467,6 +541,13 @@ private val TapAction.label: Int
     TapAction.OpenWith -> R.string.settings_tap_action_open_with
   }
 
+private val ThumbnailMode.label: Int
+  @StringRes get() = when (this) {
+    ThumbnailMode.Always -> R.string.settings_thumbnails_always
+    ThumbnailMode.WifiOnly -> R.string.settings_wifi_only
+    ThumbnailMode.Never -> R.string.settings_thumbnails_never
+  }
+
 private object PreviewSettingsActions : SettingsActions {
   override fun setTheme(theme: ThemeMode) = Unit
   override fun setDynamicColor(enabled: Boolean) = Unit
@@ -476,12 +557,15 @@ private object PreviewSettingsActions : SettingsActions {
   override fun setDefaultExpiry(preset: ExpiryPreset) = Unit
   override fun setShowHidden(enabled: Boolean) = Unit
   override fun setTapAction(action: TapAction) = Unit
+  override fun setThumbnails(mode: ThumbnailMode) = Unit
+  override fun setThumbnailMaxSize(megabytes: Int) = Unit
+  override fun clearImageCache() = Unit
 }
 
-@Preview(showBackground = true, heightDp = 1400)
+@Preview(showBackground = true, heightDp = 1900)
 @Composable
 private fun SettingsPreview() {
   S3DelverTheme(dynamicColor = false) {
-    SettingsContent(settings = Settings(), actions = PreviewSettingsActions, onBack = {})
+    SettingsContent(settings = Settings(), cacheSize = 12_000_000, actions = PreviewSettingsActions, onBack = {})
   }
 }

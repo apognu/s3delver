@@ -185,6 +185,7 @@ fun SearchResults(
               shapes = shapes,
               location = location,
               onClick = { onOpenFile(entry) },
+              thumbnail = state.thumbnail(entry),
               onLongClick = { onLongPressFile(entry) },
             )
           }

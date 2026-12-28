@@ -57,6 +57,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import com.github.apognu.s3delver.data.images.ObjectThumbnail
 import com.github.apognu.s3delver.R
 import com.github.apognu.s3delver.data.s3.ObjectPath
 import com.github.apognu.s3delver.data.s3.S3File
@@ -128,6 +135,7 @@ fun FileItem(
   modifier: Modifier = Modifier,
   location: String? = null,
   selected: Boolean = false,
+  thumbnail: ObjectThumbnail? = null,
   onLongClick: (() -> Unit)? = null,
 ) {
   val context = LocalContext.current
@@ -149,6 +157,7 @@ fun FileItem(
       SelectableEntryIcon(
         icon = fileIcon(file.path),
         selected = selected,
+        thumbnail = thumbnail,
         containerColor = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
       )
@@ -178,6 +187,7 @@ private fun SelectableEntryIcon(
   containerColor: Color,
   contentColor: Color,
   modifier: Modifier = Modifier,
+  thumbnail: ObjectThumbnail? = null,
 ) {
   Crossfade(targetState = selected, label = "entry-icon", modifier = modifier) { checked ->
     if (checked) {
@@ -187,7 +197,7 @@ private fun SelectableEntryIcon(
         contentColor = MaterialTheme.colorScheme.onPrimary,
       )
     } else {
-      EntryIcon(icon = icon, containerColor = containerColor, contentColor = contentColor)
+      EntryIcon(icon = icon, containerColor = containerColor, contentColor = contentColor, thumbnail = thumbnail)
     }
   }
 }
@@ -198,7 +208,11 @@ fun EntryIcon(
   containerColor: Color,
   contentColor: Color,
   size: Dp = 40.dp,
+  thumbnail: ObjectThumbnail? = null,
 ) {
+  // Transparent images would otherwise let the icon show through.
+  var covered by remember(thumbnail?.key) { mutableStateOf(false) }
+
   Box(
     modifier = Modifier
       .size(size)
@@ -206,7 +220,19 @@ fun EntryIcon(
       .background(containerColor),
     contentAlignment = Alignment.Center,
   ) {
-    Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(size * 0.6f))
+    if (!covered) {
+      Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(size * 0.6f))
+    }
+
+    if (thumbnail != null) {
+      AsyncImage(
+        model = thumbnail,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        onSuccess = { covered = true },
+        modifier = Modifier.fillMaxSize(),
+      )
+    }
   }
 }
 

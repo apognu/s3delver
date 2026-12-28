@@ -13,6 +13,8 @@ import com.github.apognu.s3delver.data.db.BucketDao
 import com.github.apognu.s3delver.data.db.TransferDao
 import com.github.apognu.s3delver.data.images.ObjectImageFetcher
 import com.github.apognu.s3delver.data.images.ObjectImageKeyer
+import com.github.apognu.s3delver.data.images.ObjectThumbnailFetcher
+import com.github.apognu.s3delver.data.images.ObjectThumbnailKeyer
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -46,11 +48,19 @@ object DataModule {
 
   @Provides
   @Singleton
-  fun imageLoader(@ApplicationContext context: Context, keyer: ObjectImageKeyer, fetcher: ObjectImageFetcher.Factory): ImageLoader =
+  fun imageLoader(
+    @ApplicationContext context: Context,
+    keyer: ObjectImageKeyer,
+    fetcher: ObjectImageFetcher.Factory,
+    thumbnailKeyer: ObjectThumbnailKeyer,
+    thumbnailFetcher: ObjectThumbnailFetcher.Factory,
+  ): ImageLoader =
     ImageLoader.Builder(context)
       .components {
         add(keyer)
         add(fetcher)
+        add(thumbnailKeyer)
+        add(thumbnailFetcher)
         add(AnimatedImageDecoder.Factory())
       }
       .diskCache { DiskCache.Builder().directory(File(context.cacheDir, "images").toOkioPath()).build() }

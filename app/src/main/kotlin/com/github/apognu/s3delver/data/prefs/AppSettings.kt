@@ -19,6 +19,12 @@ enum class ThemeMode(val nightMode: Int) {
   Dark(UiModeManager.MODE_NIGHT_YES),
 }
 
+enum class ThumbnailMode { Always, WifiOnly, Never }
+
+val THUMBNAIL_MAX_SIZES = listOf(5, 10, 25, 50)
+
+private const val DEFAULT_THUMBNAIL_MAX_SIZE = 10
+
 enum class TapAction { Details, View, OpenWith }
 
 const val MIN_PARALLEL_TRANSFERS = 1
@@ -33,6 +39,8 @@ data class Settings(
   val defaultExpiry: ExpiryPreset = ExpiryPreset.Hour,
   val showHidden: Boolean = false,
   val tapAction: TapAction = TapAction.Details,
+  val thumbnails: ThumbnailMode = ThumbnailMode.WifiOnly,
+  val thumbnailMaxSize: Int = DEFAULT_THUMBNAIL_MAX_SIZE,
 )
 
 @Singleton
@@ -51,6 +59,8 @@ class AppSettings @Inject constructor(
       defaultExpiry = enumOf(prefs.getString(KEY_DEFAULT_EXPIRY, null), ExpiryPreset.Hour),
       showHidden = prefs.getBoolean(KEY_SHOW_HIDDEN, false),
       tapAction = enumOf(prefs.getString(KEY_TAP_ACTION, null), TapAction.Details),
+      thumbnails = enumOf(prefs.getString(KEY_THUMBNAILS, null), ThumbnailMode.WifiOnly),
+      thumbnailMaxSize = prefs.getInt(KEY_THUMBNAIL_MAX_SIZE, DEFAULT_THUMBNAIL_MAX_SIZE),
     ),
   )
 
@@ -101,6 +111,16 @@ class AppSettings @Inject constructor(
     prefs.edit { putString(KEY_TAP_ACTION, action.name) }
   }
 
+  fun setThumbnails(mode: ThumbnailMode) {
+    update { it.copy(thumbnails = mode) }
+    prefs.edit { putString(KEY_THUMBNAILS, mode.name) }
+  }
+
+  fun setThumbnailMaxSize(megabytes: Int) {
+    update { it.copy(thumbnailMaxSize = megabytes) }
+    prefs.edit { putInt(KEY_THUMBNAIL_MAX_SIZE, megabytes) }
+  }
+
   private fun update(transform: (Settings) -> Settings) = _settings.update(transform)
 
   private inline fun <reified T : Enum<T>> enumOf(name: String?, default: T): T =
@@ -115,5 +135,7 @@ class AppSettings @Inject constructor(
     const val KEY_DEFAULT_EXPIRY = "default_expiry"
     const val KEY_SHOW_HIDDEN = "show_hidden"
     const val KEY_TAP_ACTION = "tap_action"
+    const val KEY_THUMBNAILS = "thumbnails"
+    const val KEY_THUMBNAIL_MAX_SIZE = "thumbnail_max_size"
   }
 }
