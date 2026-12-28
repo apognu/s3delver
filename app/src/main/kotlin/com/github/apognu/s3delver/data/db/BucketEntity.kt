@@ -18,4 +18,5 @@ data class BucketEntity(
   @ColumnInfo(name = "path_style") val pathStyle: Boolean,
   @ColumnInfo(name = "root_prefix") val rootPrefix: String,
   @ColumnInfo(name = "created_at") val createdAt: Long,
+  @ColumnInfo(name = "read_only", defaultValue = "0") val readOnly: Boolean = false,
 )

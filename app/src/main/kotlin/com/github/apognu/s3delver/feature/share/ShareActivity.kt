@@ -39,14 +39,17 @@ class ShareActivity : ComponentActivity() {
       val settings by appSettings.settings.collectAsStateWithLifecycle()
       val state by viewModel.state.collectAsStateWithLifecycle()
 
-      LaunchedEffect(state.done) {
-        if (state.done) {
+      LaunchedEffect(state.queued) {
+        val queued = state.queued ?: return@LaunchedEffect
+
+        if (queued > 0) {
           val destination = state.bucket?.title.orEmpty()
-          val text = resources.getQuantityString(R.plurals.share_queued, uris.size, uris.size, destination)
+          val text = resources.getQuantityString(R.plurals.share_queued, queued, queued, destination)
 
           Toast.makeText(this@ShareActivity, text, Toast.LENGTH_SHORT).show()
-          finish()
         }
+
+        finish()
       }
 
       S3DelverTheme(dynamicColor = settings.dynamicColor, pureBlack = settings.pureBlack) {

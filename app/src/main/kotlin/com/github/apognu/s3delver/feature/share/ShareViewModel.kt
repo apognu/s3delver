@@ -9,6 +9,7 @@ import com.github.apognu.s3delver.data.s3.ObjectBrowser
 import com.github.apognu.s3delver.data.s3.ObjectOperations
 import com.github.apognu.s3delver.data.s3.S3Failure
 import com.github.apognu.s3delver.data.transfers.TransferRepository
+import com.github.apognu.s3delver.feature.conflicts.ConflictResolver
 import com.github.apognu.s3delver.feature.folders.FolderNavigator
 import com.github.apognu.s3delver.feature.folders.FolderPickerState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,7 +28,7 @@ data class ShareState(
   val picker: FolderPickerState = FolderPickerState(),
   val preparing: Boolean = false,
   val uploadError: S3Failure? = null,
-  val done: Boolean = false,
+  val queued: Int? = null,
 ) {
   val bucket get() = picker.bucket
 }
@@ -35,7 +36,7 @@ data class ShareState(
 private data class Submission(
   val preparing: Boolean = false,
   val error: S3Failure? = null,
-  val done: Boolean = false,
+  val queued: Int? = null,
 )
 
 @HiltViewModel
@@ -48,6 +49,7 @@ class ShareViewModel @Inject constructor(
   private val submission = MutableStateFlow(Submission())
 
   val navigator = FolderNavigator(viewModelScope, browser, operations)
+  val conflicts = ConflictResolver()
 
   val state: StateFlow<ShareState> = combine(repository.observeAll(), navigator.state, submission) { buckets, picker, submission ->
     ShareState(
@@ -55,7 +57,7 @@ class ShareViewModel @Inject constructor(
       picker = picker,
       preparing = submission.preparing,
       uploadError = submission.error,
-      done = submission.done,
+      queued = submission.queued,
     )
   }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShareState())
 
@@ -83,8 +85,10 @@ class ShareViewModel @Inject constructor(
       submission.value = Submission(preparing = true)
 
       try {
-        transfers.upload(bucket.id, picker.path, uris)
-        submission.value = Submission(done = true)
+        val plan = transfers.planUploads(bucket.id, picker.path, uris)
+        val choices = conflicts.ask(plan.conflicts)
+
+        submission.value = if (choices == null) Submission() else Submission(queued = transfers.upload(plan, choices))
       } catch (e: CancellationException) {
         throw e
       } catch (_: Exception) {

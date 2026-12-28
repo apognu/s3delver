@@ -34,6 +34,7 @@ private data class StoredObject(val path: String, val size: Long)
 @Singleton
 class ObjectOperations @Inject constructor(
   private val clients: S3ClientFactory,
+  private val lookup: ObjectLookup,
   private val invalidations: ListingInvalidations,
 ) {
   fun delete(bucket: Bucket, entries: List<S3Entry>): Flow<OperationProgress> = changing(bucket) {
@@ -55,7 +56,7 @@ class ObjectOperations @Inject constructor(
       throw S3FailureException(S3Failure.MoveIntoItself)
     }
 
-    pending.firstOrNull { exists(client, bucket, it.target) }?.let {
+    pending.firstOrNull { lookup.exists(bucket, it.target) }?.let {
       throw S3FailureException(S3Failure.AlreadyExists(ObjectPath.name(it.target)))
     }
 
@@ -75,13 +76,11 @@ class ObjectOperations @Inject constructor(
   }
 
   suspend fun createFolder(bucket: Bucket, path: String): S3Result<Unit> = s3Call {
-    val client = clients.client(bucket.connection)
-
-    if (exists(client, bucket, path)) {
+    if (lookup.exists(bucket, path)) {
       throw S3FailureException(S3Failure.AlreadyExists(ObjectPath.name(path)))
     }
 
-    client.putObject {
+    clients.client(bucket.connection).putObject {
       this.bucket = bucket.name
       key = bucket.rootPrefix + path
       body = ByteStream.fromBytes(ByteArray(0))
@@ -163,21 +162,6 @@ class ObjectOperations @Inject constructor(
     } while (token != null)
 
     return objects
-  }
-
-  // Listing rather than HEAD, because a folder exists whenever any key starts with its prefix, and a file's own key always sorts first under that prefix.
-  private suspend fun exists(client: S3Client, bucket: Bucket, path: String): Boolean {
-    val key = bucket.rootPrefix + path
-
-    val response = client.listObjectsV2 {
-      this.bucket = bucket.name
-      prefix = key
-      maxKeys = 1
-    }
-
-    val first = response.contents?.firstOrNull()?.key ?: return false
-
-    return path.endsWith("/") || first == key
   }
 
   private suspend fun copy(client: S3Client, bucket: Bucket, obj: StoredObject, target: String) {

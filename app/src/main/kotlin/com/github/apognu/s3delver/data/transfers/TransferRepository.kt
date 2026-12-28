@@ -8,11 +8,19 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import com.github.apognu.s3delver.data.buckets.BucketRepository
 import com.github.apognu.s3delver.data.db.TransferDao
 import com.github.apognu.s3delver.data.db.TransferDirection
 import com.github.apognu.s3delver.data.db.TransferEntity
 import com.github.apognu.s3delver.data.prefs.AppSettings
+import com.github.apognu.s3delver.data.s3.ConflictChoice
+import com.github.apognu.s3delver.data.s3.ObjectLookup
+import com.github.apognu.s3delver.data.s3.S3Failure
+import com.github.apognu.s3delver.data.s3.S3FailureException
 import com.github.apognu.s3delver.data.s3.S3File
+import com.github.apognu.s3delver.data.s3.S3Result
+import com.github.apognu.s3delver.data.s3.resolveDestinations
+import com.github.apognu.s3delver.data.s3.s3Call
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -30,31 +38,70 @@ sealed interface DownloadDestination {
   data class Tree(override val uri: Uri) : DownloadDestination
 }
 
+data class PendingUpload(val file: LocalFile, val path: String)
+
+data class UploadPlan(
+  val bucketId: Long,
+  val uploads: List<PendingUpload>,
+  val taken: Set<String>,
+) {
+  val conflicts: List<String>
+    get() = uploads.map { it.path }.distinct().filter { it in taken }
+}
+
 @Singleton
 class TransferRepository @Inject constructor(
   private val dao: TransferDao,
+  private val buckets: BucketRepository,
+  private val lookup: ObjectLookup,
   private val workManager: WorkManager,
   private val files: LocalFiles,
   private val settings: AppSettings,
 ) {
-  suspend fun upload(bucketId: Long, folder: String, uris: List<Uri>) {
-    uris.forEach { uri ->
-      val file = files.describe(uri)
-      val source = files.retain(file)
+  // Uploads can be queued offline, in which case the worker is the one to find out about existing files.
+  suspend fun planUploads(bucketId: Long, folder: String, uris: List<Uri>): UploadPlan {
+    val uploads = uris.map { uri -> files.describe(uri).let { PendingUpload(it, folder + it.name) } }
+    val bucket = buckets.get(bucketId) ?: throw S3FailureException(S3Failure.BucketNotFound)
+
+    val existing = when (val result = s3Call { lookup.existing(bucket, uploads.map { it.path }) }) {
+      is S3Result.Success -> result.value
+      is S3Result.Failure -> emptySet()
+    }
+
+    return UploadPlan(bucketId, uploads, existing + incomingPaths(bucketId))
+  }
+
+  suspend fun upload(plan: UploadPlan, choices: Map<String, ConflictChoice>): Int {
+    val bucket = buckets.get(plan.bucketId) ?: throw S3FailureException(S3Failure.BucketNotFound)
+
+    val destinations = resolveDestinations(plan.uploads.map { it.path }, plan.taken, choices) { path ->
+      when (val result = s3Call { lookup.exists(bucket, path) }) {
+        is S3Result.Success -> result.value
+        is S3Result.Failure -> false
+      }
+    }
+
+    plan.uploads.zip(destinations).forEach { (upload, destination) ->
+      if (destination == null) return@forEach
+
+      val source = files.retain(upload.file)
 
       enqueue(
         TransferEntity(
           id = "",
           direction = TransferDirection.Upload,
-          bucketId = bucketId,
-          path = folder + file.name,
+          bucketId = plan.bucketId,
+          path = destination.path,
           uri = source.toString(),
-          size = file.size,
-          contentType = file.contentType,
+          size = upload.file.size,
+          contentType = upload.file.contentType,
           createdAt = System.currentTimeMillis(),
+          overwrite = destination.overwrite,
         ),
       )
     }
+
+    return destinations.count { it != null }
   }
 
   suspend fun download(bucketId: Long, objects: List<S3File>, base: String, destination: DownloadDestination) {
@@ -96,24 +143,33 @@ class TransferRepository @Inject constructor(
     workManager.cancelWorkById(id)
   }
 
-  suspend fun retry(id: UUID) {
+  suspend fun retry(id: UUID, overwrite: Boolean = false) {
     val entity = dao.get(id.toString()) ?: return
 
     dao.delete(listOf(entity.id))
-    enqueue(entity.copy(createdAt = System.currentTimeMillis()))
+    enqueue(entity.copy(createdAt = System.currentTimeMillis(), overwrite = entity.overwrite || overwrite))
   }
 
   suspend fun clearFinished() {
-    val active = workManager.getWorkInfosByTagFlow(TRANSFER_TAG).first()
-      .filterNot { it.state.isFinished }
-      .map { it.id.toString() }
-      .toSet()
-
+    val active = activeIds()
     val (kept, finished) = dao.all().partition { it.id in active }
 
     dao.delete(finished.map { it.id })
     workManager.pruneWork()
     files.releaseUnused(kept.map { it.uri.toUri() })
+  }
+
+  private suspend fun activeIds(): Set<String> =
+    workManager.getWorkInfosByTagFlow(TRANSFER_TAG).first()
+      .filterNot { it.state.isFinished }
+      .mapTo(HashSet()) { it.id.toString() }
+
+  private suspend fun incomingPaths(bucketId: Long): Set<String> {
+    val active = activeIds()
+
+    return dao.all()
+      .filter { it.id in active && it.bucketId == bucketId && it.direction != TransferDirection.Download }
+      .mapTo(HashSet()) { it.path }
   }
 
   private suspend fun enqueue(entity: TransferEntity) {

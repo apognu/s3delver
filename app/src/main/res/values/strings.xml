@@ -165,6 +165,16 @@
 
     <string name="action_close">Close</string>
 
+    <string name="conflict_title">“%1$s” already exists</string>
+    <string name="conflict_body">Replacing it cannot be undone. Keeping both adds a number to the new file’s name.</string>
+    <plurals name="conflict_apply_to_all">
+        <item quantity="one">Do the same for %1$d other file</item>
+        <item quantity="other">Do the same for %1$d other files</item>
+    </plurals>
+    <string name="conflict_replace">Replace</string>
+    <string name="conflict_keep_both">Keep both</string>
+    <string name="conflict_skip">Skip</string>
+
     <string name="browser_add_menu">Add</string>
     <string name="browser_upload">Upload files</string>
     <plurals name="browser_uploads_queued">

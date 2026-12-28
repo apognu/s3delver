@@ -37,6 +37,7 @@ import com.github.apognu.s3delver.data.transfers.LocalFiles
 import com.github.apognu.s3delver.data.transfers.Transfer
 import com.github.apognu.s3delver.data.transfers.contentTypeOf
 import com.github.apognu.s3delver.data.transfers.TransferRepository
+import com.github.apognu.s3delver.feature.conflicts.ConflictResolver
 import com.github.apognu.s3delver.feature.folders.FolderNavigator
 import com.github.apognu.s3delver.data.transfers.TransferStatus
 import com.github.apognu.s3delver.navigation.Browser
@@ -214,6 +215,7 @@ class BrowserViewModel @AssistedInject constructor(
   private val interaction = MutableStateFlow(Interaction())
 
   val movePicker = FolderNavigator(viewModelScope, browser, operations)
+  val conflicts = ConflictResolver()
 
   private var job: Job? = null
   private var searchJob: Job? = null
@@ -327,8 +329,11 @@ class BrowserViewModel @AssistedInject constructor(
 
     viewModelScope.launch {
       val message = try {
-        transfers.upload(route.bucketId, route.path, uris)
-        BrowserMessage.UploadsQueued(uris.size)
+        val plan = transfers.planUploads(route.bucketId, route.path, uris)
+        val choices = conflicts.ask(plan.conflicts) ?: return@launch
+        val count = transfers.upload(plan, choices)
+
+        BrowserMessage.UploadsQueued(count).takeIf { count > 0 }
       } catch (e: CancellationException) {
         throw e
       } catch (_: Exception) {

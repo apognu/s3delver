@@ -29,4 +29,7 @@ data class TransferEntity(
   val size: Long?,
   @ColumnInfo(name = "content_type") val contentType: String?,
   @ColumnInfo(name = "created_at") val createdAt: Long,
+  @ColumnInfo(defaultValue = "0") val overwrite: Boolean = false,
+  @ColumnInfo(name = "source_bucket_id") val sourceBucketId: Long? = null,
+  @ColumnInfo(name = "source_path") val sourcePath: String? = null,
 )

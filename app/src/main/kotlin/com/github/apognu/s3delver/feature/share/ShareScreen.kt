@@ -63,6 +63,7 @@ import com.github.apognu.s3delver.data.s3.S3Folder
 import com.github.apognu.s3delver.feature.browser.Breadcrumbs
 import com.github.apognu.s3delver.feature.browser.NameDialog
 import com.github.apognu.s3delver.feature.browser.Placeholder
+import com.github.apognu.s3delver.feature.conflicts.ConflictDialog
 import com.github.apognu.s3delver.feature.folders.FolderPickerActions
 import com.github.apognu.s3delver.feature.folders.FolderPickerList
 import com.github.apognu.s3delver.feature.folders.FolderPickerState
@@ -89,6 +90,8 @@ fun ShareScreen(
     onUpload = { viewModel.upload(uris) },
     onDismissUploadError = viewModel::dismissUploadError,
   )
+
+  ConflictDialog(viewModel.conflicts)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)

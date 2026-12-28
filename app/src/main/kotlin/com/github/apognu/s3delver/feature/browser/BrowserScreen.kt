@@ -95,6 +95,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.github.apognu.s3delver.feature.conflicts.ConflictDialog
 import com.github.apognu.s3delver.feature.folders.FolderPickerActions
 import com.github.apognu.s3delver.feature.folders.FolderPickerState
 import com.github.apognu.s3delver.feature.folders.PreviewFolderPickerActions
@@ -143,6 +144,8 @@ fun BrowserScreen(
     },
     onOpenTransfers = onOpenTransfers,
   )
+
+  ConflictDialog(viewModel.conflicts)
 }
 
 private enum class TopBarMode { Browse, Search, Select }

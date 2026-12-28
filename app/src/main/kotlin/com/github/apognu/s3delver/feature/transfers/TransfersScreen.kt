@@ -35,6 +35,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -82,6 +83,7 @@ fun TransfersScreen(
     },
     onCancel = viewModel::cancel,
     onRetry = viewModel::retry,
+    onReplace = viewModel::replace,
     onClearFinished = viewModel::clearFinished,
   )
 }
@@ -94,6 +96,7 @@ private fun TransfersContent(
   onOpen: (Transfer) -> Unit,
   onCancel: (UUID) -> Unit,
   onRetry: (UUID) -> Unit,
+  onReplace: (UUID) -> Unit,
   onClearFinished: () -> Unit,
 ) {
   val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -145,8 +148,8 @@ private fun TransfersContent(
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         modifier = Modifier.fillMaxSize(),
       ) {
-        section(R.string.transfers_active, state.active, state, onOpen, onCancel, onRetry)
-        section(R.string.transfers_finished, state.finished, state, onOpen, onCancel, onRetry)
+        section(R.string.transfers_active, state.active, state, onOpen, onCancel, onRetry, onReplace)
+        section(R.string.transfers_finished, state.finished, state, onOpen, onCancel, onRetry, onReplace)
       }
     }
   }
@@ -159,6 +162,7 @@ private fun LazyListScope.section(
   onOpen: (Transfer) -> Unit,
   onCancel: (UUID) -> Unit,
   onRetry: (UUID) -> Unit,
+  onReplace: (UUID) -> Unit,
 ) {
   if (transfers.isEmpty()) return
 
@@ -182,6 +186,7 @@ private fun LazyListScope.section(
       onOpen = { onOpen(transfer) },
       onCancel = { onCancel(transfer.id) },
       onRetry = { onRetry(transfer.id) },
+      onReplace = { onReplace(transfer.id) },
       modifier = Modifier.animateItem(),
     )
   }
@@ -197,6 +202,7 @@ private fun TransferItem(
   onOpen: () -> Unit,
   onCancel: () -> Unit,
   onRetry: () -> Unit,
+  onReplace: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val failed = transfer.status == TransferStatus.Failed
@@ -238,6 +244,10 @@ private fun TransferItem(
       when {
         transfer.status.active -> IconButton(onClick = onCancel) {
           Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.transfers_cancel))
+        }
+
+        transfer.failure is S3Failure.AlreadyExists -> TextButton(onClick = onReplace) {
+          Text(stringResource(R.string.conflict_replace))
         }
 
         failed -> IconButton(onClick = onRetry) {
@@ -324,6 +334,7 @@ private fun TransfersPreview() {
       onOpen = {},
       onCancel = {},
       onRetry = {},
+      onReplace = {},
       onClearFinished = {},
     )
   }

@@ -43,6 +43,10 @@ class TransfersViewModel @Inject constructor(
     viewModelScope.launch { transfers.retry(id) }
   }
 
+  fun replace(id: UUID) {
+    viewModelScope.launch { transfers.retry(id, overwrite = true) }
+  }
+
   fun clearFinished() {
     viewModelScope.launch { transfers.clearFinished() }
   }

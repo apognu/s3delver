@@ -10,6 +10,7 @@ import androidx.work.WorkerParameters
 import com.github.apognu.s3delver.data.buckets.BucketRepository
 import com.github.apognu.s3delver.data.db.TransferDao
 import com.github.apognu.s3delver.data.db.TransferDirection
+import com.github.apognu.s3delver.data.s3.ObjectLookup
 import com.github.apognu.s3delver.data.s3.ObjectPath
 import com.github.apognu.s3delver.data.s3.ObjectUploader
 import com.github.apognu.s3delver.data.s3.S3Failure
@@ -25,6 +26,7 @@ class UploadWorker @AssistedInject constructor(
   @Assisted params: WorkerParameters,
   private val dao: TransferDao,
   private val buckets: BucketRepository,
+  private val lookup: ObjectLookup,
   private val uploader: ObjectUploader,
   private val files: LocalFiles,
   private val notifications: TransferNotifications,
@@ -43,6 +45,10 @@ class UploadWorker @AssistedInject constructor(
 
         setProgress(TransferData.progress(0))
         promote(notifications.transferring(id, name, TransferDirection.Upload, bucket.title, 0, transfer.size))
+
+        if (!transfer.overwrite && lookup.exists(bucket, transfer.path)) {
+          throw S3FailureException(S3Failure.AlreadyExists(name))
+        }
 
         val input = try {
           files.open(source)
