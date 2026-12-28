@@ -37,6 +37,7 @@ import com.github.apognu.s3delver.data.transfers.LocalFiles
 import com.github.apognu.s3delver.data.transfers.Transfer
 import com.github.apognu.s3delver.data.transfers.contentTypeOf
 import com.github.apognu.s3delver.data.transfers.TransferRepository
+import com.github.apognu.s3delver.data.transfers.UploadPlan
 import com.github.apognu.s3delver.feature.conflicts.ConflictResolver
 import com.github.apognu.s3delver.feature.folders.FolderNavigator
 import com.github.apognu.s3delver.data.transfers.TransferStatus
@@ -55,6 +56,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flowOn
@@ -70,6 +72,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 private val SEARCH_DEBOUNCE = 300.milliseconds
+private val REFRESH_INTERVAL = 500.milliseconds
 private const val MAX_SEARCH_RESULTS = 1_000
 private const val ANY_CONTENT_TYPE = "*/*"
 
@@ -104,7 +107,7 @@ data class BrowserState(
     get() = entries.filter { it.path in selection }
 }
 
-enum class OperationKind { Delete, Move, Rename, Download }
+enum class OperationKind { Delete, Move, Rename, Upload, Download }
 
 data class OperationState(
   val kind: OperationKind,
@@ -118,6 +121,7 @@ sealed interface BrowserMessage {
   data class Moved(val count: Int) : BrowserMessage
   data class Renamed(val name: String) : BrowserMessage
   data class FolderCreated(val name: String) : BrowserMessage
+  data object NothingToUpload : BrowserMessage
   data class UploadsQueued(val count: Int) : BrowserMessage
   data class UploadFailed(val name: String) : BrowserMessage
   data class DownloadsQueued(val count: Int) : BrowserMessage
@@ -298,7 +302,16 @@ class BrowserViewModel @AssistedInject constructor(
     }
 
     viewModelScope.launch { followUploads() }
-    viewModelScope.launch { invalidations.observe(route.bucketId).collect { refresh() } }
+    viewModelScope.launch { followInvalidations() }
+  }
+
+  // Many small transfers can finish within a second, and each refresh would cancel the previous one before it completes.
+  private suspend fun followInvalidations() {
+    invalidations.observe(route.bucketId).conflate().collect {
+      refresh()
+      job?.join()
+      delay(REFRESH_INTERVAL)
+    }
   }
 
   private suspend fun followUploads() {
@@ -332,20 +345,37 @@ class BrowserViewModel @AssistedInject constructor(
 
     viewModelScope.launch {
       val message = try {
-        val plan = transfers.planUploads(route.bucketId, route.path, uris)
-        val choices = conflicts.ask(plan.conflicts) ?: return@launch
-        val count = transfers.upload(plan, choices)
-
-        BrowserMessage.UploadsQueued(count).takeIf { count > 0 }
-      } catch (e: CancellationException) {
-        throw e
+        queueUploads { transfers.planUploads(route.bucketId, route.path, uris) }
       } catch (e: S3FailureException) {
         BrowserMessage.OperationFailed(e.failure)
-      } catch (_: Exception) {
-        BrowserMessage.OperationFailed(S3Failure.FileUnreadable)
       }
 
       interaction.update { it.copy(message = message) }
+    }
+  }
+
+  override fun uploadFolder(tree: Uri) = runOperation(OperationKind.Upload) {
+    queueUploads { transfers.planFolderUpload(route.bucketId, route.path, tree) }
+  }
+
+  private suspend fun queueUploads(prepare: suspend () -> UploadPlan): BrowserMessage? {
+    try {
+      val plan = prepare()
+
+      if (plan.uploads.isEmpty()) {
+        return BrowserMessage.NothingToUpload
+      }
+
+      val choices = conflicts.ask(plan.conflicts) ?: return null
+      val count = transfers.upload(plan, choices)
+
+      return BrowserMessage.UploadsQueued(count).takeIf { count > 0 }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: S3FailureException) {
+      throw e
+    } catch (_: Exception) {
+      throw S3FailureException(S3Failure.FileUnreadable)
     }
   }
 
@@ -611,7 +641,7 @@ class BrowserViewModel @AssistedInject constructor(
     }
   }
 
-  private fun runOperation(kind: OperationKind, operation: suspend FlowCollector<OperationProgress>.(Bucket) -> BrowserMessage) {
+  private fun runOperation(kind: OperationKind, operation: suspend FlowCollector<OperationProgress>.(Bucket) -> BrowserMessage?) {
     val bucket = listing.value.bucket ?: return
 
     if (operationJob?.isActive == true) {

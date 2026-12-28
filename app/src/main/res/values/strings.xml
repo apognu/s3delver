@@ -182,6 +182,10 @@
 
     <string name="browser_add_menu">Add</string>
     <string name="browser_upload">Upload files</string>
+    <string name="browser_upload_folder">Upload folder</string>
+    <string name="browser_upload_folder_empty">This folder contains no files</string>
+    <string name="browser_operation_upload">Preparing upload…</string>
+    <string name="browser_operation_preparing_upload">Listing files…</string>
     <plurals name="browser_uploads_queued">
         <item quantity="one">Uploading %1$d file</item>
         <item quantity="other">Uploading %1$d files</item>

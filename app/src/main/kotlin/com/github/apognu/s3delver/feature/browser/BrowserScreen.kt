@@ -19,6 +19,7 @@ import com.github.apognu.s3delver.data.transfers.contentTypeOf
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DriveFolderUpload
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
@@ -129,9 +130,11 @@ fun BrowserScreen(
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val movePicker by viewModel.movePicker.state.collectAsStateWithLifecycle()
+  val conflict by viewModel.conflicts.prompt.collectAsStateWithLifecycle()
 
   BrowserContent(
-    state = state,
+    // An upload being prepared waits for the answer, so its progress would only show behind the question.
+    state = if (conflict == null) state else state.copy(operation = null),
     searchQuery = viewModel.searchQuery,
     actions = viewModel,
     movePicker = movePicker,
@@ -198,6 +201,7 @@ private fun BrowserContent(
   }
 
   val pickFiles = rememberUploadPicker(onPicked = actions::uploadFiles)
+  val pickUploadFolder = rememberUploadFolderPicker(onPicked = actions::uploadFolder)
   val motion = MaterialTheme.motionScheme
 
   BackHandler(enabled = state.search.active, onBack = actions::closeSearch)
@@ -268,6 +272,7 @@ private fun BrowserContent(
       ) {
         AddMenu(
           onUpload = pickFiles,
+          onUploadFolder = pickUploadFolder,
           onNewFolder = { dialog = BrowserDialog.NewFolder },
           onUploadLink = { dialog = BrowserDialog.UploadLink },
         )
@@ -385,7 +390,7 @@ private fun BrowserContent(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AddMenu(onUpload: () -> Unit, onNewFolder: () -> Unit, onUploadLink: () -> Unit) {
+private fun AddMenu(onUpload: () -> Unit, onUploadFolder: () -> Unit, onNewFolder: () -> Unit, onUploadLink: () -> Unit) {
   var expanded by rememberSaveable { mutableStateOf(false) }
 
   BackHandler(enabled = expanded) { expanded = false }
@@ -418,6 +423,15 @@ private fun AddMenu(onUpload: () -> Unit, onNewFolder: () -> Unit, onUploadLink:
     FloatingActionButtonMenuItem(
       onClick = {
         expanded = false
+        onUploadFolder()
+      },
+      text = { Text(stringResource(R.string.browser_upload_folder)) },
+      icon = { Icon(Icons.Rounded.DriveFolderUpload, contentDescription = null) },
+    )
+
+    FloatingActionButtonMenuItem(
+      onClick = {
+        expanded = false
         onNewFolder()
       },
       text = { Text(stringResource(R.string.browser_new_folder)) },
@@ -439,10 +453,20 @@ private fun AddMenu(onUpload: () -> Unit, onNewFolder: () -> Unit, onUploadLink:
 private fun rememberUploadPicker(onPicked: (List<Uri>) -> Unit): () -> Unit {
   val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), onPicked)
 
-  // The picker opens whatever the answer is, since uploads work without notifications.
-  val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-    picker.launch(arrayOf("*/*"))
-  }
+  return rememberNotificationRequest { picker.launch(arrayOf("*/*")) }
+}
+
+@Composable
+private fun rememberUploadFolderPicker(onPicked: (Uri) -> Unit): () -> Unit {
+  val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(onPicked) }
+
+  return rememberNotificationRequest { picker.launch(null) }
+}
+
+@Composable
+private fun rememberNotificationRequest(onAnswered: () -> Unit): () -> Unit {
+  // The answer does not matter, since uploads work without notifications.
+  val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onAnswered() }
 
   val context = LocalContext.current
 
@@ -451,7 +475,7 @@ private fun rememberUploadPicker(onPicked: (List<Uri>) -> Unit): () -> Unit {
       ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     if (granted) {
-      picker.launch(arrayOf("*/*"))
+      onAnswered()
     } else {
       permission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }

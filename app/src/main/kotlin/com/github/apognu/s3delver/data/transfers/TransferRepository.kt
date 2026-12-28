@@ -58,13 +58,22 @@ class TransferRepository @Inject constructor(
   private val files: LocalFiles,
   private val settings: AppSettings,
 ) {
+  suspend fun planUploads(bucketId: Long, folder: String, uris: List<Uri>): UploadPlan = plan(bucketId) {
+    uris.map { uri -> files.describe(uri).let { PendingUpload(it, folder + it.name) } }
+  }
+
+  suspend fun planFolderUpload(bucketId: Long, folder: String, tree: Uri): UploadPlan = plan(bucketId) {
+    files.persist(tree)
+    files.describeTree(tree).map { (path, file) -> PendingUpload(file, folder + path) }
+  }
+
   // Uploads can be queued offline, in which case the worker is the one to find out about existing files.
-  suspend fun planUploads(bucketId: Long, folder: String, uris: List<Uri>): UploadPlan {
+  private suspend fun plan(bucketId: Long, describe: suspend () -> List<PendingUpload>): UploadPlan {
     val bucket = buckets.get(bucketId) ?: throw S3FailureException(S3Failure.BucketNotFound)
 
     bucket.requireWritable()
 
-    val uploads = uris.map { uri -> files.describe(uri).let { PendingUpload(it, folder + it.name) } }
+    val uploads = describe()
 
     val existing = when (val result = s3Call { lookup.existing(bucket, uploads.map { it.path }) }) {
       is S3Result.Success -> result.value

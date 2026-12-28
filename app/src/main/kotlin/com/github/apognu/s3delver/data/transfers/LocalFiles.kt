@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import androidx.core.database.getLongOrNull
@@ -13,6 +14,7 @@ import androidx.documentfile.provider.DocumentFile
 import com.github.apognu.s3delver.data.s3.ObjectPath
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
@@ -61,8 +63,56 @@ class LocalFiles @Inject constructor(
     )
   }
 
+  // Paths start with the name of the picked folder itself. Folders without any file have no equivalent in S3 and are left out.
+  suspend fun describeTree(tree: Uri): List<Pair<String, LocalFile>> = withContext(Dispatchers.IO) {
+    val rootId = DocumentsContract.getTreeDocumentId(tree)
+    val root = describe(DocumentsContract.buildDocumentUriUsingTree(tree, rootId))
+    val pending = ArrayDeque(listOf(root.name + "/" to rootId))
+    val files = mutableListOf<Pair<String, LocalFile>>()
+
+    while (pending.isNotEmpty()) {
+      ensureActive()
+
+      val (path, folderId) = pending.removeFirst()
+      val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderId)
+
+      val cursor = resolver.query(
+        children,
+        arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE),
+        null,
+        null,
+        null,
+      ) ?: throw FileNotFoundException(path)
+
+      cursor.use {
+        while (cursor.moveToNext()) {
+          val id = cursor.getString(0)
+          val name = (cursor.getStringOrNull(1) ?: id).replace('/', '_')
+          val type = cursor.getStringOrNull(2)
+
+          if (type == Document.MIME_TYPE_DIR) {
+            pending += "$path$name/" to id
+          } else {
+            files += path + name to LocalFile(
+              uri = DocumentsContract.buildDocumentUriUsingTree(tree, id),
+              name = name,
+              size = cursor.getLongOrNull(3)?.takeIf { it >= 0 },
+              contentType = type,
+            )
+          }
+        }
+      }
+    }
+
+    files
+  }
+
   // Shared content is only readable while the sharing activity is alive, so it is copied whenever the grant cannot be kept.
   suspend fun retain(file: LocalFile): Uri = withContext(Dispatchers.IO) {
+    if (retainedByTree(file.uri)) {
+      return@withContext file.uri
+    }
+
     try {
       resolver.takePersistableUriPermission(file.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
       file.uri
@@ -143,6 +193,10 @@ class LocalFiles @Inject constructor(
 
     runCatching { resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
   }
+
+  private fun retainedByTree(uri: Uri): Boolean =
+    DocumentsContract.isTreeUri(uri) &&
+      resolver.persistedUriPermissions.any { it.isReadPermission && uri.toString().startsWith("${it.uri}/") }
 
   private fun stage(file: LocalFile): Uri {
     val directory = File(stagingDir, UUID.randomUUID().toString()).apply { mkdirs() }

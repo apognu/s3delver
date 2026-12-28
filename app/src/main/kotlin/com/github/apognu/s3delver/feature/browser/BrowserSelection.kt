@@ -231,7 +231,7 @@ fun OperationDialog(operation: OperationState, onCancel: () -> Unit) {
 
         Text(
           text = if (total == null) {
-            stringResource(R.string.browser_operation_preparing)
+            stringResource(if (operation.kind == OperationKind.Upload) R.string.browser_operation_preparing_upload else R.string.browser_operation_preparing)
           } else {
             pluralStringResource(R.plurals.browser_operation_progress, total, operation.progress.done, total)
           },
@@ -291,6 +291,7 @@ fun BrowserMessage.text(): String = when (this) {
   is BrowserMessage.Moved -> pluralStringResource(R.plurals.browser_moved, count, count)
   is BrowserMessage.Renamed -> stringResource(R.string.browser_renamed, name)
   is BrowserMessage.FolderCreated -> stringResource(R.string.browser_folder_created, name)
+  BrowserMessage.NothingToUpload -> stringResource(R.string.browser_upload_folder_empty)
   is BrowserMessage.UploadsQueued -> pluralStringResource(R.plurals.browser_uploads_queued, count, count)
   is BrowserMessage.UploadFailed -> stringResource(R.string.notification_upload_failed, name)
   is BrowserMessage.DownloadsQueued -> pluralStringResource(R.plurals.browser_downloads_queued, count, count)
@@ -301,6 +302,7 @@ private val OperationKind.label: Int
     OperationKind.Delete -> R.string.browser_operation_delete
     OperationKind.Move -> R.string.browser_operation_move
     OperationKind.Rename -> R.string.browser_operation_rename
+    OperationKind.Upload -> R.string.browser_operation_upload
     OperationKind.Download -> R.string.browser_operation_download
   }
 

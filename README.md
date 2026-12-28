@@ -54,7 +54,7 @@ The screenshots use made-up data served by a local test server.
 
 ### Transfers
 
-- Upload from the system file picker, or share files to S3 Delver from any other app and choose a bucket and folder.
+- Upload files from the system file picker, upload a whole folder with its structure, or share files to S3 Delver from any other app and choose a bucket and folder.
 - Uploads never replace an existing file silently: you choose to replace it, keep both or skip it, for one file or for all of them.
 - Download a single file anywhere through the system save dialog, or a whole selection into a folder of your choice.
 - **Open with** fetches a file and hands it to another app.

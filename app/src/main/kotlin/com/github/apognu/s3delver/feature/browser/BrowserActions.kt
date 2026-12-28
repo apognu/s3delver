@@ -36,6 +36,7 @@ interface BrowserActions {
   fun cancelOperation()
 
   fun uploadFiles(uris: List<Uri>)
+  fun uploadFolder(tree: Uri)
   fun cancelUpload(id: UUID)
 
   fun downloadFile(file: S3File, destination: Uri)
@@ -74,6 +75,7 @@ object PreviewBrowserActions : BrowserActions {
   override fun createFolder(name: String) = Unit
   override fun cancelOperation() = Unit
   override fun uploadFiles(uris: List<Uri>) = Unit
+  override fun uploadFolder(tree: Uri) = Unit
   override fun cancelUpload(id: UUID) = Unit
   override fun downloadFile(file: S3File, destination: Uri) = Unit
   override fun downloadSelection(destination: Uri) = Unit
