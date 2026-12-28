@@ -18,3 +18,15 @@ fun Modifier.navSharedBounds(key: String): Modifier {
     sharedBounds(rememberSharedContentState(key), animated)
   }
 }
+
+// Bounds crossfade their content, which visibly dims anything identical on both screens. Elements do not.
+// Without the lookahead size, buttons are stretched to their touch target, and rounding can shift their icon by a pixel.
+@Composable
+fun Modifier.navSharedElement(key: String): Modifier {
+  val shared = LocalSharedTransitionScope.current ?: return this
+  val animated = LocalNavAnimatedContentScope.current
+
+  return with(shared) {
+    sharedElement(rememberSharedContentState(key), animated).skipToLookaheadSize()
+  }
+}

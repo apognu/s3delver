@@ -110,6 +110,7 @@ import com.github.apognu.s3delver.data.s3.SortField
 import com.github.apognu.s3delver.data.s3.SortOrder
 import com.github.apognu.s3delver.navigation.Browser
 import com.github.apognu.s3delver.ui.navSharedBounds
+import com.github.apognu.s3delver.ui.navSharedElement
 import com.github.apognu.s3delver.ui.text
 import com.github.apognu.s3delver.ui.theme.S3DelverTheme
 
@@ -257,7 +258,7 @@ private fun BrowserContent(
     floatingActionButton = {
       AnimatedVisibility(
         visible = mode == TopBarMode.Browse && state.error == null,
-        modifier = Modifier.navSharedBounds("browser-fab-${state.bucket?.id}"),
+        modifier = Modifier.navSharedElement("browser-fab-${state.bucket?.id}"),
         enter = scaleIn(motion.fastEffectsSpec()) + fadeIn(motion.fastEffectsSpec()),
         exit = scaleOut(motion.fastEffectsSpec()) + fadeOut(motion.fastEffectsSpec()),
       ) {
@@ -604,26 +605,30 @@ private fun BrowserTopBar(
       }
     },
     navigationIcon = {
-      IconButton(onClick = onBack) {
+      IconButton(onClick = onBack, modifier = Modifier.navSharedElement("browser-back-${bucket?.id}")) {
         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back))
       }
     },
     actions = {
-      IconButton(onClick = onSearch) {
+      IconButton(onClick = onSearch, modifier = Modifier.navSharedElement("browser-search-${bucket?.id}")) {
         Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.browser_search))
       }
 
-      SortMenu(sort = state.sort, onSort = onSort)
+      SortMenu(
+        sort = state.sort,
+        onSort = onSort,
+        modifier = Modifier.navSharedElement("browser-sort-${bucket?.id}"),
+      )
     },
   )
 }
 
 @Composable
-private fun SortMenu(sort: SortOrder, onSort: (SortOrder) -> Unit) {
+private fun SortMenu(sort: SortOrder, onSort: (SortOrder) -> Unit, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
 
   Box {
-    IconButton(onClick = { open = true }) {
+    IconButton(onClick = { open = true }, modifier = modifier) {
       Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = stringResource(R.string.browser_sort))
     }
 
