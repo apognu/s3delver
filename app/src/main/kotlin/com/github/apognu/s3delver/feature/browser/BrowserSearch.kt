@@ -128,6 +128,7 @@ fun SearchResults(
   bottomPadding: Dp,
   onOpenFolder: (String) -> Unit,
   onOpenFile: (S3File) -> Unit,
+  onLongPressFile: (S3File) -> Unit,
   onStop: () -> Unit,
 ) {
   val search = state.search
@@ -184,6 +185,7 @@ fun SearchResults(
               shapes = shapes,
               location = location,
               onClick = { onOpenFile(entry) },
+              onLongClick = { onLongPressFile(entry) },
             )
           }
         }

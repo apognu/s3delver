@@ -10,11 +10,11 @@ import com.github.apognu.s3delver.data.buckets.Bucket
 import com.github.apognu.s3delver.data.buckets.BucketRepository
 import com.github.apognu.s3delver.data.prefs.AppSettings
 import com.github.apognu.s3delver.data.prefs.BrowserPreferences
+import com.github.apognu.s3delver.data.prefs.TapAction
 import com.github.apognu.s3delver.data.s3.ListingInvalidations
 import com.github.apognu.s3delver.data.s3.ObjectBrowser
 import com.github.apognu.s3delver.data.db.TransferDirection
 import com.github.apognu.s3delver.data.s3.ObjectDetails
-import com.github.apognu.s3delver.data.s3.ObjectDownloader
 import com.github.apognu.s3delver.data.s3.ObjectPath
 import com.github.apognu.s3delver.data.s3.ObjectOperations
 import com.github.apognu.s3delver.data.s3.ObjectPresigner
@@ -31,11 +31,10 @@ import com.github.apognu.s3delver.data.s3.S3Folder
 import com.github.apognu.s3delver.data.s3.S3Result
 import com.github.apognu.s3delver.data.s3.SortOrder
 import com.github.apognu.s3delver.data.s3.sortEntries
-import com.github.apognu.s3delver.data.transfers.DEFAULT_CONTENT_TYPE
 import com.github.apognu.s3delver.data.transfers.DownloadDestination
-import com.github.apognu.s3delver.data.transfers.LocalFiles
+import com.github.apognu.s3delver.data.transfers.FileOpener
+import com.github.apognu.s3delver.data.transfers.OpenRequest
 import com.github.apognu.s3delver.data.transfers.Transfer
-import com.github.apognu.s3delver.data.transfers.contentTypeOf
 import com.github.apognu.s3delver.data.transfers.TransferRepository
 import com.github.apognu.s3delver.data.transfers.UploadPlan
 import com.github.apognu.s3delver.feature.conflicts.ConflictResolver
@@ -65,7 +64,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
@@ -74,13 +72,13 @@ import kotlin.time.Duration.Companion.milliseconds
 private val SEARCH_DEBOUNCE = 300.milliseconds
 private val REFRESH_INTERVAL = 500.milliseconds
 private const val MAX_SEARCH_RESULTS = 1_000
-private const val ANY_CONTENT_TYPE = "*/*"
 
 data class BrowserState(
   val path: String,
   val bucket: Bucket? = null,
   val entries: List<S3Entry> = emptyList(),
   val sort: SortOrder = SortOrder(),
+  val tapAction: TapAction = TapAction.Details,
   val loading: Boolean = true,
   val refreshing: Boolean = false,
   val loadingMore: Boolean = false,
@@ -133,11 +131,6 @@ sealed interface BrowserMessage {
 data class OpeningState(
   val file: S3File,
   val transferred: Long = 0,
-)
-
-data class OpenRequest(
-  val uri: Uri,
-  val contentType: String,
 )
 
 data class ShareLinkState(
@@ -198,6 +191,7 @@ private data class Interaction(
 private data class Display(
   val sort: SortOrder,
   val showHidden: Boolean,
+  val tapAction: TapAction,
 )
 
 @HiltViewModel(assistedFactory = BrowserViewModel.Factory::class)
@@ -209,8 +203,7 @@ class BrowserViewModel @AssistedInject constructor(
   private val preferences: BrowserPreferences,
   private val settings: AppSettings,
   private val transfers: TransferRepository,
-  private val downloader: ObjectDownloader,
-  private val files: LocalFiles,
+  private val opener: FileOpener,
   private val presigner: ObjectPresigner,
   private val invalidations: ListingInvalidations,
 ) : ViewModel(), BrowserActions {
@@ -237,7 +230,7 @@ class BrowserViewModel @AssistedInject constructor(
 
   val searchQuery = TextFieldState()
 
-  private val display = combine(preferences.sort, settings.settings.map { it.showHidden }, ::Display)
+  private val display = combine(preferences.sort, settings.settings) { sort, settings -> Display(sort, settings.showHidden, settings.tapAction) }
 
   val state: StateFlow<BrowserState> = combine(
     listing,
@@ -245,7 +238,7 @@ class BrowserViewModel @AssistedInject constructor(
     search,
     details,
     interaction,
-  ) { listing, (sort, showHidden), search, details, interaction ->
+  ) { listing, (sort, showHidden, tapAction), search, details, interaction ->
     val entries = sortEntries(listing.folders, listing.files, sort)
       .filter { showHidden || !ObjectPath.hidden(it.path, route.path) }
 
@@ -264,6 +257,7 @@ class BrowserViewModel @AssistedInject constructor(
       search = search,
       details = details,
       sort = sort,
+      tapAction = tapAction,
       loading = listing.loading,
       refreshing = listing.refreshing,
       loadingMore = listing.loadingMore,
@@ -433,17 +427,11 @@ class BrowserViewModel @AssistedInject constructor(
       interaction.update { it.copy(opening = OpeningState(file)) }
 
       try {
-        val target = withContext(Dispatchers.IO) { files.openCacheFile(file.name) }
-
-        val served = withContext(Dispatchers.IO) { target.outputStream() }.use { output ->
-          downloader.download(bucket, file.path, output) { transferred ->
-            interaction.update { it.copy(opening = it.opening?.copy(transferred = transferred)) }
-          }
+        val request = opener.prepare(bucket, file) { transferred ->
+          interaction.update { it.copy(opening = it.opening?.copy(transferred = transferred)) }
         }
 
-        val contentType = contentTypeOf(file.path) ?: served?.takeUnless { it == DEFAULT_CONTENT_TYPE } ?: ANY_CONTENT_TYPE
-
-        interaction.update { it.copy(opening = null, openRequest = OpenRequest(files.shareable(target), contentType)) }
+        interaction.update { it.copy(opening = null, openRequest = request) }
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {

@@ -19,6 +19,8 @@ enum class ThemeMode(val nightMode: Int) {
   Dark(UiModeManager.MODE_NIGHT_YES),
 }
 
+enum class TapAction { Details, View, OpenWith }
+
 const val MIN_PARALLEL_TRANSFERS = 1
 const val MAX_PARALLEL_TRANSFERS = 4
 
@@ -30,6 +32,7 @@ data class Settings(
   val parallelTransfers: Int = 2,
   val defaultExpiry: ExpiryPreset = ExpiryPreset.Hour,
   val showHidden: Boolean = false,
+  val tapAction: TapAction = TapAction.Details,
 )
 
 @Singleton
@@ -47,6 +50,7 @@ class AppSettings @Inject constructor(
       parallelTransfers = prefs.getInt(KEY_PARALLEL_TRANSFERS, 2).coerceIn(MIN_PARALLEL_TRANSFERS, MAX_PARALLEL_TRANSFERS),
       defaultExpiry = enumOf(prefs.getString(KEY_DEFAULT_EXPIRY, null), ExpiryPreset.Hour),
       showHidden = prefs.getBoolean(KEY_SHOW_HIDDEN, false),
+      tapAction = enumOf(prefs.getString(KEY_TAP_ACTION, null), TapAction.Details),
     ),
   )
 
@@ -92,6 +96,11 @@ class AppSettings @Inject constructor(
     prefs.edit { putBoolean(KEY_SHOW_HIDDEN, enabled) }
   }
 
+  fun setTapAction(action: TapAction) {
+    update { it.copy(tapAction = action) }
+    prefs.edit { putString(KEY_TAP_ACTION, action.name) }
+  }
+
   private fun update(transform: (Settings) -> Settings) = _settings.update(transform)
 
   private inline fun <reified T : Enum<T>> enumOf(name: String?, default: T): T =
@@ -105,5 +114,6 @@ class AppSettings @Inject constructor(
     const val KEY_PARALLEL_TRANSFERS = "parallel_transfers"
     const val KEY_DEFAULT_EXPIRY = "default_expiry"
     const val KEY_SHOW_HIDDEN = "show_hidden"
+    const val KEY_TAP_ACTION = "tap_action"
   }
 }

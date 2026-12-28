@@ -26,6 +26,8 @@ sealed interface S3Failure {
   @Serializable data object MoveIntoItself : S3Failure
   @Serializable data object ReadOnly : S3Failure
   @Serializable data object RangeUnsupported : S3Failure
+  @Serializable data object NotViewable : S3Failure
+  @Serializable data object PasswordProtected : S3Failure
   @Serializable data object FileUnreadable : S3Failure
   @Serializable data object FileUnwritable : S3Failure
   @Serializable data class Other(val message: String?) : S3Failure

@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.AlertDialog
@@ -68,6 +69,7 @@ fun SelectionTopBar(
   onClear: () -> Unit,
   onSelectAll: () -> Unit,
   onRename: () -> Unit,
+  onDetails: (() -> Unit)?,
   onDownload: () -> Unit,
   onCopy: () -> Unit,
   onMove: () -> Unit,
@@ -101,14 +103,14 @@ fun SelectionTopBar(
         }
       }
 
-      SelectionMenu(onSelectAll = onSelectAll, onRename = onRename.takeIf { canRename && !readOnly })
+      SelectionMenu(onSelectAll = onSelectAll, onDetails = onDetails, onRename = onRename.takeIf { canRename && !readOnly })
     },
     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
   )
 }
 
 @Composable
-private fun SelectionMenu(onSelectAll: () -> Unit, onRename: (() -> Unit)?) {
+private fun SelectionMenu(onSelectAll: () -> Unit, onDetails: (() -> Unit)?, onRename: (() -> Unit)?) {
   var open by remember { mutableStateOf(false) }
 
   Box {
@@ -125,6 +127,17 @@ private fun SelectionMenu(onSelectAll: () -> Unit, onRename: (() -> Unit)?) {
           onSelectAll()
         },
       )
+
+      if (onDetails != null) {
+        DropdownMenuItem(
+          text = { Text(stringResource(R.string.browser_details)) },
+          leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
+          onClick = {
+            open = false
+            onDetails()
+          },
+        )
+      }
 
       if (onRename != null) {
         DropdownMenuItem(

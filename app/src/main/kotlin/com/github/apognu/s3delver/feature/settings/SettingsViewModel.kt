@@ -3,6 +3,7 @@ package com.github.apognu.s3delver.feature.settings
 import androidx.lifecycle.ViewModel
 import com.github.apognu.s3delver.data.prefs.AppSettings
 import com.github.apognu.s3delver.data.prefs.Settings
+import com.github.apognu.s3delver.data.prefs.TapAction
 import com.github.apognu.s3delver.data.prefs.ThemeMode
 import com.github.apognu.s3delver.data.s3.ExpiryPreset
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,6 +18,7 @@ interface SettingsActions {
   fun setParallelTransfers(count: Int)
   fun setDefaultExpiry(preset: ExpiryPreset)
   fun setShowHidden(enabled: Boolean)
+  fun setTapAction(action: TapAction)
 }
 
 @HiltViewModel
@@ -38,4 +40,6 @@ class SettingsViewModel @Inject constructor(
   override fun setDefaultExpiry(preset: ExpiryPreset) = settings.setDefaultExpiry(preset)
 
   override fun setShowHidden(enabled: Boolean) = settings.setShowHidden(enabled)
+
+  override fun setTapAction(action: TapAction) = settings.setTapAction(action)
 }

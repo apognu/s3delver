@@ -42,7 +42,9 @@ The screenshots use made-up data served by a local test server.
 - Folders first, with type icons, sizes and dates. Sort by name, size or last modified.
 - Breadcrumbs, system back goes up one folder, pull to refresh, paginated listings for large folders.
 - Filter the current folder, or search every subfolder recursively. The recursive search shows its progress and can be stopped.
-- Tap a file to see its metadata: size, content type, ETag, storage class, encryption, user metadata. Tap any value to copy it.
+- See the metadata of a file: size, content type, ETag, storage class, encryption, user metadata. Tap any value to copy it.
+- View images, text, code and PDF documents without leaving the app. Swipe between the images of a folder, pinch or double tap to zoom.
+- Choose what tapping a file does: show its details, view it, or open it with another app.
 - Hidden files (names starting with a dot) can be shown or hidden.
 
 ### Managing files
@@ -109,3 +111,4 @@ Run the checks with:
 - WorkManager foreground workers for uploads, downloads and copies between servers
 - Storage Access Framework for reading and writing files, without storage permissions
 - ZXing for QR codes
+- Coil for images

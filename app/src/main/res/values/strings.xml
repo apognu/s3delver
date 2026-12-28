@@ -179,6 +179,8 @@
     <string name="s3_error_already_exists">An item named “%1$s” already exists at the destination.</string>
     <string name="s3_error_move_into_itself">A folder cannot be moved or copied into itself.</string>
     <string name="s3_error_range_unsupported">This server cannot send part of a file, which this needs.</string>
+    <string name="s3_error_not_viewable">This file cannot be shown here. Try opening it with another app.</string>
+    <string name="s3_error_password_protected">This document is protected by a password. Try opening it with another app.</string>
     <string name="s3_error_read_only">This bucket is set to read-only in the app.</string>
     <string name="s3_error_file_unreadable">The file to upload can no longer be read.</string>
     <string name="s3_error_file_unwritable">The destination file can no longer be written.</string>
@@ -218,9 +220,16 @@
     <string name="browser_opening">Opening “%1$s”…</string>
     <string name="browser_open_with">Open with</string>
     <string name="browser_no_app">No app can open this file</string>
+    <string name="browser_details">Details</string>
     <string name="browser_view">View</string>
     <string name="details_open_with">Open with</string>
     <string name="details_download">Download</string>
+
+    <string name="viewer_position">%1$d of %2$d</string>
+    <string name="viewer_page">Page %1$d</string>
+    <string name="viewer_wrap">Wrap lines</string>
+    <string name="viewer_text_truncated">Showing the first megabyte of this file</string>
+    <string name="viewer_error_title">Couldn’t show this file</string>
 
     <string name="buckets_transfers">Transfers</string>
     <string name="transfers_title">Transfers</string>
@@ -318,6 +327,11 @@
   <string name="settings_wifi_only_body">New transfers wait for an unmetered network</string>
   <string name="settings_parallel_transfers">Parallel transfers</string>
   <string name="settings_browsing">Browsing</string>
+  <string name="settings_tap_action">Tap on a file</string>
+  <string name="settings_tap_action_body">Files that cannot be viewed show their details</string>
+  <string name="settings_tap_action_details">Details</string>
+  <string name="settings_tap_action_view">View</string>
+  <string name="settings_tap_action_open_with">Open with</string>
   <string name="settings_show_hidden">Show hidden files</string>
   <string name="settings_show_hidden_body">Show files and folders starting with a dot</string>
   <string name="settings_default_expiry">Default link expiry</string>

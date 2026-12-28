@@ -93,6 +93,9 @@ dependencies {
 
   implementation(libs.zxing.core)
 
+  implementation(libs.coil.compose)
+  implementation(libs.coil.gif)
+
   // Hilt 2.61 bundles a kotlin-metadata-jvm that cannot read Kotlin 2.5 metadata.
   annotationProcessor(libs.kotlin.metadata.jvm)
 

@@ -23,3 +23,11 @@ data object Transfers : NavKey
 
 @Serializable
 data object Settings : NavKey
+
+@Serializable
+data class Viewer(
+  val bucketId: Long,
+  val path: String,
+  val size: Long,
+  val lastModified: Long?,
+) : NavKey

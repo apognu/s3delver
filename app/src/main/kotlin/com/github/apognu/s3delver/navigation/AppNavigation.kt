@@ -27,6 +27,7 @@ import com.github.apognu.s3delver.feature.buckets.editor.BucketEditorScreen
 import com.github.apognu.s3delver.feature.buckets.list.BucketListScreen
 import com.github.apognu.s3delver.feature.settings.SettingsScreen
 import com.github.apognu.s3delver.feature.transfers.TransfersScreen
+import com.github.apognu.s3delver.feature.viewer.ViewerScreen
 import com.github.apognu.s3delver.ui.LocalSharedTransitionScope
 
 @Composable
@@ -78,6 +79,14 @@ fun AppNavigation(showTransfers: Boolean, onTransfersShown: () -> Unit) {
               onBack = { backStack.removeLastOrNull() },
               onOpenFolder = { path -> backStack.openFolder(route.bucketId, path) },
               onOpenTransfers = { backStack.openTransfers() },
+              onView = { file -> backStack.add(Viewer(route.bucketId, file.path, file.size, file.lastModified)) },
+            )
+          }
+
+          entry<Viewer> { route ->
+            ViewerScreen(
+              route = route,
+              onBack = { backStack.removeLastOrNull() },
             )
           }
 

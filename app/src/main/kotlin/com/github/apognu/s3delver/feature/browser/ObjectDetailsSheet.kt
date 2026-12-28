@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -58,6 +59,7 @@ fun ObjectDetailsSheet(
   bucketTitle: String,
   currentPath: String,
   onRetry: () -> Unit,
+  onView: (() -> Unit)?,
   onOpenWith: () -> Unit,
   onDownload: () -> Unit,
   onShareLink: () -> Unit,
@@ -73,6 +75,7 @@ fun ObjectDetailsSheet(
       bucketTitle = bucketTitle,
       currentPath = currentPath,
       onRetry = onRetry,
+      onView = onView,
       onOpenWith = onOpenWith,
       onDownload = onDownload,
       onShareLink = onShareLink,
@@ -88,6 +91,7 @@ fun ObjectDetailsContent(
   bucketTitle: String,
   currentPath: String,
   onRetry: () -> Unit,
+  onView: (() -> Unit)?,
   onOpenWith: () -> Unit,
   onDownload: () -> Unit,
   onShareLink: () -> Unit,
@@ -106,6 +110,7 @@ fun ObjectDetailsContent(
         name = state.file.name,
         path = state.file.path,
         location = listOf(bucketTitle, parent.removeSuffix("/")).filter { it.isNotEmpty() }.joinToString(" / "),
+        onView = onView,
         onOpenWith = onOpenWith,
         onDownload = onDownload,
         onShareLink = onShareLink,
@@ -174,6 +179,7 @@ private fun Header(
   name: String,
   path: String,
   location: String,
+  onView: (() -> Unit)?,
   onOpenWith: () -> Unit,
   onDownload: () -> Unit,
   onShareLink: () -> Unit,
@@ -214,11 +220,20 @@ private fun Header(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+      if (onView != null) {
+        DenseButton(
+          text = stringResource(R.string.browser_view),
+          onClick = onView,
+          icon = Icons.Rounded.Visibility,
+          style = DenseButtonStyle.Filled,
+        )
+      }
+
       DenseButton(
         text = stringResource(R.string.details_open_with),
         onClick = onOpenWith,
         icon = Icons.AutoMirrored.Rounded.OpenInNew,
-        style = DenseButtonStyle.Filled,
+        style = if (onView == null) DenseButtonStyle.Filled else DenseButtonStyle.Tonal,
       )
 
       DenseButton(

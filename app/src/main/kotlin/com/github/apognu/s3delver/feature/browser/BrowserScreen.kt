@@ -14,7 +14,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.SnackbarResult
+import com.github.apognu.s3delver.data.prefs.TapAction
 import com.github.apognu.s3delver.data.transfers.DEFAULT_CONTENT_TYPE
+import com.github.apognu.s3delver.data.transfers.OpenRequest
 import com.github.apognu.s3delver.data.transfers.contentTypeOf
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.rounded.Add
@@ -110,6 +112,7 @@ import com.github.apognu.s3delver.data.s3.S3File
 import com.github.apognu.s3delver.data.s3.S3Folder
 import com.github.apognu.s3delver.data.s3.SortField
 import com.github.apognu.s3delver.data.s3.SortOrder
+import com.github.apognu.s3delver.feature.viewer.viewerType
 import com.github.apognu.s3delver.navigation.Browser
 import com.github.apognu.s3delver.ui.navSharedBounds
 import com.github.apognu.s3delver.ui.navSharedElement
@@ -124,6 +127,7 @@ fun BrowserScreen(
   onBack: () -> Unit,
   onOpenFolder: (String) -> Unit,
   onOpenTransfers: () -> Unit,
+  onView: (S3File) -> Unit,
   viewModel: BrowserViewModel = hiltViewModel<BrowserViewModel, BrowserViewModel.Factory>(
     creationCallback = { it.create(route) },
   ),
@@ -148,6 +152,10 @@ fun BrowserScreen(
       onOpenFolder(path)
     },
     onOpenTransfers = onOpenTransfers,
+    onView = { file ->
+      viewModel.closeDetails()
+      onView(file)
+    },
   )
 
   ConflictDialog(viewModel.conflicts)
@@ -167,6 +175,7 @@ private fun BrowserContent(
   onBack: () -> Unit,
   onOpenFolder: (String) -> Unit,
   onOpenTransfers: () -> Unit,
+  onView: (S3File) -> Unit,
 ) {
   val snackbarHostState = remember { SnackbarHostState() }
   val message = state.message?.text()
@@ -207,6 +216,14 @@ private fun BrowserContent(
   val pickUploadFolder = rememberUploadFolderPicker(onPicked = actions::uploadFolder)
   val motion = MaterialTheme.motionScheme
 
+  val openFile: (S3File) -> Unit = { file ->
+    when (state.tapAction) {
+      TapAction.Details -> actions.openDetails(file)
+      TapAction.View -> if (viewerType(file.path) != null) onView(file) else actions.openDetails(file)
+      TapAction.OpenWith -> actions.openWith(file)
+    }
+  }
+
   BackHandler(enabled = state.search.active, onBack = actions::closeSearch)
   BackHandler(enabled = state.selecting, onBack = actions::clearSelection)
 
@@ -236,6 +253,12 @@ private fun BrowserContent(
               onClear = actions::clearSelection,
               onSelectAll = actions::selectAll,
               onRename = { dialog = BrowserDialog.Rename },
+              onDetails = (state.selectedEntries.singleOrNull() as? S3File)?.let { file ->
+                {
+                  actions.clearSelection()
+                  actions.openDetails(file)
+                }
+              },
               onDownload = {
                 when (val single = state.selectedEntries.singleOrNull()) {
                   is S3File -> saveFile(single)
@@ -315,7 +338,8 @@ private fun BrowserContent(
           state = state,
           bottomPadding = padding.calculateBottomPadding(),
           onOpenFolder = onOpenFolder,
-          onOpenFile = actions::openDetails,
+          onOpenFile = openFile,
+          onLongPressFile = actions::openDetails,
           onStop = actions::stopSearch,
         )
 
@@ -345,7 +369,7 @@ private fun BrowserContent(
           state = state,
           bottomPadding = padding.calculateBottomPadding(),
           onOpenFolder = onOpenFolder,
-          onOpenFile = actions::openDetails,
+          onOpenFile = openFile,
           onToggle = actions::toggleSelection,
           onLoadMore = actions::loadMore,
           onCancelUpload = actions::cancelUpload,
@@ -360,6 +384,7 @@ private fun BrowserContent(
       bucketTitle = state.bucket?.title.orEmpty(),
       currentPath = state.path,
       onRetry = actions::retryDetails,
+      onView = if (viewerType(details.file.path) != null) ({ onView(details.file) }) else null,
       onOpenWith = { actions.openWith(details.file) },
       onDownload = { saveFile(details.file) },
       onShareLink = { actions.openShareLink(details.file) },
@@ -521,7 +546,7 @@ private fun rememberSaveFilePicker(onPicked: (S3File, Uri) -> Unit): (S3File) ->
 }
 
 @Composable
-private fun OpenRequestEffect(request: OpenRequest?, onConsumed: () -> Unit) {
+fun OpenRequestEffect(request: OpenRequest?, onConsumed: () -> Unit) {
   val context = LocalContext.current
   val title = stringResource(R.string.browser_open_with)
 
@@ -877,6 +902,7 @@ private fun BrowserPreview() {
       onBack = {},
       onOpenFolder = {},
       onOpenTransfers = {},
+      onView = {},
     )
   }
 }
@@ -901,6 +927,7 @@ private fun BrowserSelectionPreview() {
       onBack = {},
       onOpenFolder = {},
       onOpenTransfers = {},
+      onView = {},
     )
   }
 }
@@ -919,6 +946,7 @@ private fun BrowserEmptyPreview() {
       onBack = {},
       onOpenFolder = {},
       onOpenTransfers = {},
+      onView = {},
     )
   }
 }

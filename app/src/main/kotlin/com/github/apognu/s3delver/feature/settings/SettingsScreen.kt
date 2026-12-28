@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
@@ -65,6 +66,7 @@ import com.github.apognu.s3delver.R
 import com.github.apognu.s3delver.data.prefs.MAX_PARALLEL_TRANSFERS
 import com.github.apognu.s3delver.data.prefs.MIN_PARALLEL_TRANSFERS
 import com.github.apognu.s3delver.data.prefs.Settings
+import com.github.apognu.s3delver.data.prefs.TapAction
 import com.github.apognu.s3delver.data.prefs.ThemeMode
 import com.github.apognu.s3delver.data.s3.ExpiryPreset
 import com.github.apognu.s3delver.feature.browser.expiryLabel
@@ -74,6 +76,7 @@ import kotlin.math.roundToInt
 private val LICENSES = listOf(
   "AndroidX & Jetpack Compose",
   "AWS SDK for Kotlin",
+  "Coil",
   "Dagger & Hilt",
   "Kotlin & kotlinx",
   "OkHttp",
@@ -211,13 +214,35 @@ private fun SettingsContent(
       section(R.string.settings_browsing)
 
       item {
+        ListItem(
+          leadingContent = { Icon(Icons.Rounded.TouchApp, contentDescription = null) },
+          supportingContent = {
+            Column {
+              Text(stringResource(R.string.settings_tap_action_body))
+
+              ConnectedChoice(
+                options = TapAction.entries,
+                selected = settings.tapAction,
+                label = { stringResource(it.label) },
+                onSelect = actions::setTapAction,
+              )
+            }
+          },
+          shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
+          colors = settingsColors(),
+        ) {
+          Text(stringResource(R.string.settings_tap_action))
+        }
+      }
+
+      item {
         SwitchItem(
           icon = Icons.Rounded.Visibility,
           title = R.string.settings_show_hidden,
           body = R.string.settings_show_hidden_body,
           checked = settings.showHidden,
           onCheckedChange = actions::setShowHidden,
-          shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+          shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
         )
       }
 
@@ -238,7 +263,7 @@ private fun SettingsContent(
               }
             }
           },
-          shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+          shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3),
           colors = settingsColors(),
         ) {
           Text(stringResource(R.string.settings_default_expiry))
@@ -435,6 +460,13 @@ private val ThemeMode.label: Int
     ThemeMode.Dark -> R.string.settings_theme_dark
   }
 
+private val TapAction.label: Int
+  @StringRes get() = when (this) {
+    TapAction.Details -> R.string.settings_tap_action_details
+    TapAction.View -> R.string.settings_tap_action_view
+    TapAction.OpenWith -> R.string.settings_tap_action_open_with
+  }
+
 private object PreviewSettingsActions : SettingsActions {
   override fun setTheme(theme: ThemeMode) = Unit
   override fun setDynamicColor(enabled: Boolean) = Unit
@@ -443,6 +475,7 @@ private object PreviewSettingsActions : SettingsActions {
   override fun setParallelTransfers(count: Int) = Unit
   override fun setDefaultExpiry(preset: ExpiryPreset) = Unit
   override fun setShowHidden(enabled: Boolean) = Unit
+  override fun setTapAction(action: TapAction) = Unit
 }
 
 @Preview(showBackground = true, heightDp = 1400)
