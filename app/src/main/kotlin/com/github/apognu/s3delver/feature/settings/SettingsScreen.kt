@@ -1,5 +1,6 @@
 package com.github.apognu.s3delver.feature.settings
 
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,8 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockClock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.SwapVert
@@ -53,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -64,8 +68,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.apognu.s3delver.R
+import com.github.apognu.s3delver.data.prefs.LockDelay
 import com.github.apognu.s3delver.data.prefs.MAX_PARALLEL_TRANSFERS
 import com.github.apognu.s3delver.data.prefs.MIN_PARALLEL_TRANSFERS
 import com.github.apognu.s3delver.data.prefs.Settings
@@ -76,7 +82,10 @@ import com.github.apognu.s3delver.data.prefs.ThumbnailMode
 import com.github.apognu.s3delver.data.s3.ExpiryPreset
 import com.github.apognu.s3delver.feature.browser.expiryLabel
 import com.github.apognu.s3delver.feature.browser.formatSize
+import com.github.apognu.s3delver.feature.lock.Authentication
+import com.github.apognu.s3delver.feature.lock.authenticate
 import com.github.apognu.s3delver.ui.theme.S3DelverTheme
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private val LICENSES = listOf(
@@ -96,10 +105,22 @@ fun SettingsScreen(
   viewModel: SettingsViewModel = hiltViewModel(),
 ) {
   val settings by viewModel.state.collectAsStateWithLifecycle()
-
   val cacheSize by viewModel.cacheSize.collectAsStateWithLifecycle()
+  var lockAvailable by remember { mutableStateOf(viewModel.lockAvailable) }
 
-  SettingsContent(settings = settings, cacheSize = cacheSize, actions = viewModel, onBack = onBack)
+  // A screen lock can be set up in the system settings before coming back here.
+  LifecycleResumeEffect(viewModel) {
+    lockAvailable = viewModel.lockAvailable
+    onPauseOrDispose {}
+  }
+
+  SettingsContent(
+    settings = settings,
+    cacheSize = cacheSize,
+    lockAvailable = lockAvailable,
+    actions = viewModel,
+    onBack = onBack,
+  )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -107,11 +128,14 @@ fun SettingsScreen(
 private fun SettingsContent(
   settings: Settings,
   cacheSize: Long?,
+  lockAvailable: Boolean,
   actions: SettingsActions,
   onBack: () -> Unit,
 ) {
   val context = LocalContext.current
   val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+  val scope = rememberCoroutineScope()
+  val confirmation = stringResource(R.string.lock_confirm)
   var showLicenses by rememberSaveable { mutableStateOf(false) }
 
   val version = remember {
@@ -344,6 +368,53 @@ private fun SettingsContent(
         }
       }
 
+      section(R.string.settings_security)
+
+      item {
+        SwitchItem(
+          icon = Icons.Rounded.Lock,
+          title = R.string.settings_app_lock,
+          body = if (lockAvailable) R.string.settings_app_lock_body else R.string.settings_app_lock_unavailable,
+          checked = settings.appLock && lockAvailable,
+          enabled = lockAvailable,
+          onCheckedChange = { enabled ->
+            scope.launch {
+              when (val result = context.authenticate(confirmation)) {
+                Authentication.Success -> actions.setAppLock(enabled)
+                Authentication.Cancelled -> Unit
+                is Authentication.Failed -> Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+              }
+            }
+          },
+          shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+        )
+      }
+
+      item {
+        ListItem(
+          leadingContent = { Icon(Icons.Rounded.LockClock, contentDescription = null) },
+          supportingContent = {
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              modifier = Modifier.padding(top = 4.dp),
+            ) {
+              LockDelay.entries.forEach { delay ->
+                FilterChip(
+                  selected = settings.lockDelay == delay,
+                  onClick = { actions.setLockDelay(delay) },
+                  enabled = settings.appLock && lockAvailable,
+                  label = { Text(stringResource(delay.label)) },
+                )
+              }
+            }
+          },
+          shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+          colors = settingsColors(),
+        ) {
+          Text(stringResource(R.string.settings_lock_delay))
+        }
+      }
+
       section(R.string.settings_about)
 
       item {
@@ -548,6 +619,13 @@ private val ThumbnailMode.label: Int
     ThumbnailMode.Never -> R.string.settings_thumbnails_never
   }
 
+private val LockDelay.label: Int
+  @StringRes get() = when (this) {
+    LockDelay.Immediately -> R.string.settings_lock_delay_immediately
+    LockDelay.Minute -> R.string.settings_lock_delay_minute
+    LockDelay.FiveMinutes -> R.string.settings_lock_delay_five_minutes
+  }
+
 private object PreviewSettingsActions : SettingsActions {
   override fun setTheme(theme: ThemeMode) = Unit
   override fun setDynamicColor(enabled: Boolean) = Unit
@@ -560,12 +638,14 @@ private object PreviewSettingsActions : SettingsActions {
   override fun setThumbnails(mode: ThumbnailMode) = Unit
   override fun setThumbnailMaxSize(megabytes: Int) = Unit
   override fun clearImageCache() = Unit
+  override fun setAppLock(enabled: Boolean) = Unit
+  override fun setLockDelay(delay: LockDelay) = Unit
 }
 
-@Preview(showBackground = true, heightDp = 1900)
+@Preview(showBackground = true, heightDp = 2200)
 @Composable
 private fun SettingsPreview() {
   S3DelverTheme(dynamicColor = false) {
-    SettingsContent(settings = Settings(), cacheSize = 12_000_000, actions = PreviewSettingsActions, onBack = {})
+    SettingsContent(settings = Settings(), cacheSize = 12_000_000, lockAvailable = true, actions = PreviewSettingsActions, onBack = {})
   }
 }

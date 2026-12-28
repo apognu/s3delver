@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 enum class ThemeMode(val nightMode: Int) {
   System(UiModeManager.MODE_NIGHT_AUTO),
@@ -27,6 +29,12 @@ private const val DEFAULT_THUMBNAIL_MAX_SIZE = 10
 
 enum class TapAction { Details, View, OpenWith }
 
+enum class LockDelay(val duration: Duration) {
+  Immediately(Duration.ZERO),
+  Minute(1.minutes),
+  FiveMinutes(5.minutes),
+}
+
 const val MIN_PARALLEL_TRANSFERS = 1
 const val MAX_PARALLEL_TRANSFERS = 4
 
@@ -41,6 +49,8 @@ data class Settings(
   val tapAction: TapAction = TapAction.Details,
   val thumbnails: ThumbnailMode = ThumbnailMode.WifiOnly,
   val thumbnailMaxSize: Int = DEFAULT_THUMBNAIL_MAX_SIZE,
+  val appLock: Boolean = false,
+  val lockDelay: LockDelay = LockDelay.Minute,
 )
 
 @Singleton
@@ -61,6 +71,8 @@ class AppSettings @Inject constructor(
       tapAction = enumOf(prefs.getString(KEY_TAP_ACTION, null), TapAction.Details),
       thumbnails = enumOf(prefs.getString(KEY_THUMBNAILS, null), ThumbnailMode.WifiOnly),
       thumbnailMaxSize = prefs.getInt(KEY_THUMBNAIL_MAX_SIZE, DEFAULT_THUMBNAIL_MAX_SIZE),
+      appLock = prefs.getBoolean(KEY_APP_LOCK, false),
+      lockDelay = enumOf(prefs.getString(KEY_LOCK_DELAY, null), LockDelay.Minute),
     ),
   )
 
@@ -121,6 +133,16 @@ class AppSettings @Inject constructor(
     prefs.edit { putInt(KEY_THUMBNAIL_MAX_SIZE, megabytes) }
   }
 
+  fun setAppLock(enabled: Boolean) {
+    update { it.copy(appLock = enabled) }
+    prefs.edit { putBoolean(KEY_APP_LOCK, enabled) }
+  }
+
+  fun setLockDelay(delay: LockDelay) {
+    update { it.copy(lockDelay = delay) }
+    prefs.edit { putString(KEY_LOCK_DELAY, delay.name) }
+  }
+
   private fun update(transform: (Settings) -> Settings) = _settings.update(transform)
 
   private inline fun <reified T : Enum<T>> enumOf(name: String?, default: T): T =
@@ -137,5 +159,7 @@ class AppSettings @Inject constructor(
     const val KEY_TAP_ACTION = "tap_action"
     const val KEY_THUMBNAILS = "thumbnails"
     const val KEY_THUMBNAIL_MAX_SIZE = "thumbnail_max_size"
+    const val KEY_APP_LOCK = "app_lock"
+    const val KEY_LOCK_DELAY = "lock_delay"
   }
 }

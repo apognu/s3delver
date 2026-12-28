@@ -76,6 +76,7 @@ The screenshots use made-up data served by a local test server.
 - Wi-Fi only transfers and the number of parallel transfers.
 - Default expiry for presigned links.
 - Thumbnails always, on Wi-Fi only or never, and up to a chosen file size, since each image has to be downloaded once to make its thumbnail.
+- App lock with your fingerprint, face or screen lock, right after leaving the app or after a delay. It protects what is on screen; running transfers go on and still show their notifications.
 
 ## Requirements
 

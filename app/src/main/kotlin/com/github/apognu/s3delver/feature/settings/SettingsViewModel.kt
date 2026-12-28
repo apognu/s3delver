@@ -4,11 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.apognu.s3delver.data.images.ImageCaches
 import com.github.apognu.s3delver.data.prefs.AppSettings
+import com.github.apognu.s3delver.data.prefs.LockDelay
 import com.github.apognu.s3delver.data.prefs.Settings
 import com.github.apognu.s3delver.data.prefs.TapAction
 import com.github.apognu.s3delver.data.prefs.ThemeMode
 import com.github.apognu.s3delver.data.prefs.ThumbnailMode
 import com.github.apognu.s3delver.data.s3.ExpiryPreset
+import com.github.apognu.s3delver.feature.lock.AppLock
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,18 +30,24 @@ interface SettingsActions {
   fun setThumbnails(mode: ThumbnailMode)
   fun setThumbnailMaxSize(megabytes: Int)
   fun clearImageCache()
+  fun setAppLock(enabled: Boolean)
+  fun setLockDelay(delay: LockDelay)
 }
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
   private val settings: AppSettings,
   private val images: ImageCaches,
+  private val lock: AppLock,
 ) : ViewModel(), SettingsActions {
   val state: StateFlow<Settings> = settings.settings
 
   private val mutableCacheSize = MutableStateFlow<Long?>(null)
 
   val cacheSize: StateFlow<Long?> = mutableCacheSize.asStateFlow()
+
+  val lockAvailable: Boolean
+    get() = lock.available
 
   init {
     viewModelScope.launch { mutableCacheSize.value = images.size() }
@@ -71,4 +79,8 @@ class SettingsViewModel @Inject constructor(
       mutableCacheSize.value = images.size()
     }
   }
+
+  override fun setAppLock(enabled: Boolean) = lock.setEnabled(enabled)
+
+  override fun setLockDelay(delay: LockDelay) = settings.setLockDelay(delay)
 }
