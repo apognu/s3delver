@@ -43,6 +43,8 @@ class UploadWorker @AssistedInject constructor(
       slots.withSlot {
         val bucket = buckets.get(transfer.bucketId) ?: throw S3FailureException(S3Failure.BucketNotFound)
 
+        bucket.requireWritable()
+
         setProgress(TransferData.progress(0))
         promote(notifications.transferring(id, name, TransferDirection.Upload, bucket.title, 0, transfer.size))
 

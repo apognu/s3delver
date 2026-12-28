@@ -90,6 +90,7 @@ class BucketRepository @Inject constructor(
     rootPrefix = rootPrefix,
     configId = configId,
     shared = shared,
+    readOnly = readOnly,
   )
 
   private fun Bucket.toEntity(id: Long, configId: Long, createdAt: Long) = BucketEntity(
@@ -104,5 +105,6 @@ class BucketRepository @Inject constructor(
     pathStyle = connection.pathStyle,
     rootPrefix = rootPrefix,
     createdAt = createdAt,
+    readOnly = readOnly,
   )
 }

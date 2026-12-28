@@ -16,6 +16,7 @@ data class BucketForm(
   val buckets: List<String> = emptyList(),
   val pathStyle: Boolean = true,
   val rootPrefix: String = "",
+  val readOnly: Boolean = false,
 )
 
 enum class FormField {
@@ -84,6 +85,7 @@ fun BucketForm.toBuckets(): List<Bucket> {
       name = name,
       rootPrefix = prefix,
       shared = buckets.size > 1,
+      readOnly = readOnly,
     )
   }
 }
@@ -98,5 +100,6 @@ fun List<Bucket>.toForm(): BucketForm? = firstOrNull()?.let { bucket ->
     buckets = map { it.name },
     pathStyle = bucket.connection.pathStyle,
     rootPrefix = bucket.rootPrefix,
+    readOnly = bucket.readOnly,
   )
 }

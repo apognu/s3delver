@@ -224,6 +224,7 @@ private fun BrowserContent(
             TopBarMode.Select -> SelectionTopBar(
               count = state.selection.size,
               canRename = state.selection.size == 1,
+              readOnly = state.readOnly,
               onClear = actions::clearSelection,
               onSelectAll = actions::selectAll,
               onRename = { dialog = BrowserDialog.Rename },
@@ -260,7 +261,7 @@ private fun BrowserContent(
     },
     floatingActionButton = {
       AnimatedVisibility(
-        visible = mode == TopBarMode.Browse && state.error == null,
+        visible = mode == TopBarMode.Browse && state.error == null && !state.readOnly,
         modifier = Modifier.navSharedElement("browser-fab-${state.bucket?.id}"),
         enter = scaleIn(motion.fastEffectsSpec()) + fadeIn(motion.fastEffectsSpec()),
         exit = scaleOut(motion.fastEffectsSpec()) + fadeOut(motion.fastEffectsSpec()),
@@ -357,6 +358,7 @@ private fun BrowserContent(
   state.shareLink?.let { link ->
     ShareLinkSheet(
       state = link,
+      canUpload = !state.readOnly,
       onMethodChange = actions::setShareMethod,
       onExpiryChange = actions::setShareExpiry,
       onDismiss = actions::closeShareLink,
@@ -601,7 +603,10 @@ private fun BrowserTopBar(
     subtitle = {
       if (bucket != null) {
         Text(
-          text = if (atRoot) Endpoint.host(bucket.connection.endpoint) else bucket.title,
+          text = listOfNotNull(
+            if (atRoot) Endpoint.host(bucket.connection.endpoint) else bucket.title,
+            stringResource(R.string.bucket_read_only).takeIf { bucket.readOnly },
+          ).joinToString(" · "),
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )

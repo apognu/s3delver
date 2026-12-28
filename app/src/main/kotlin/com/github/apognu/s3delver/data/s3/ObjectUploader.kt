@@ -46,6 +46,8 @@ class ObjectUploader @Inject constructor(
     contentType: String?,
     onProgress: suspend (Long) -> Unit,
   ) {
+    bucket.requireWritable()
+
     val client = clients.client(bucket.connection)
     val key = bucket.rootPrefix + path
     val partSize = uploadPartSize(size)

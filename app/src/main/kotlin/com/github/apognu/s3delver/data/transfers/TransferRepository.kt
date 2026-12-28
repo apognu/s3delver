@@ -60,8 +60,11 @@ class TransferRepository @Inject constructor(
 ) {
   // Uploads can be queued offline, in which case the worker is the one to find out about existing files.
   suspend fun planUploads(bucketId: Long, folder: String, uris: List<Uri>): UploadPlan {
-    val uploads = uris.map { uri -> files.describe(uri).let { PendingUpload(it, folder + it.name) } }
     val bucket = buckets.get(bucketId) ?: throw S3FailureException(S3Failure.BucketNotFound)
+
+    bucket.requireWritable()
+
+    val uploads = uris.map { uri -> files.describe(uri).let { PendingUpload(it, folder + it.name) } }
 
     val existing = when (val result = s3Call { lookup.existing(bucket, uploads.map { it.path }) }) {
       is S3Result.Success -> result.value

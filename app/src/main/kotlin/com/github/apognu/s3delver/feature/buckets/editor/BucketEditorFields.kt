@@ -20,6 +20,7 @@ class BucketEditorFields {
   val buckets = mutableStateListOf<String>()
 
   var pathStyle by mutableStateOf(true)
+  var readOnly by mutableStateOf(false)
 
   val validated: Map<FormField, TextFieldState> = mapOf(
     FormField.Endpoint to endpoint,
@@ -53,6 +54,7 @@ class BucketEditorFields {
     buckets = allBuckets,
     pathStyle = pathStyle,
     rootPrefix = rootPrefix.text.toString(),
+    readOnly = readOnly,
   )
 
   fun load(form: BucketForm) {
@@ -64,6 +66,7 @@ class BucketEditorFields {
     bucket.clearText()
     rootPrefix.setTextAndPlaceCursorAtEnd(form.rootPrefix)
     pathStyle = form.pathStyle
+    readOnly = form.readOnly
 
     buckets.clear()
     buckets.addAll(form.buckets)

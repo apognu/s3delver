@@ -97,6 +97,9 @@ data class BrowserState(
   val selecting: Boolean
     get() = selection.isNotEmpty()
 
+  val readOnly: Boolean
+    get() = bucket?.readOnly == true
+
   val selectedEntries: List<S3Entry>
     get() = entries.filter { it.path in selection }
 }
@@ -336,6 +339,8 @@ class BrowserViewModel @AssistedInject constructor(
         BrowserMessage.UploadsQueued(count).takeIf { count > 0 }
       } catch (e: CancellationException) {
         throw e
+      } catch (e: S3FailureException) {
+        BrowserMessage.OperationFailed(e.failure)
       } catch (_: Exception) {
         BrowserMessage.OperationFailed(S3Failure.FileUnreadable)
       }

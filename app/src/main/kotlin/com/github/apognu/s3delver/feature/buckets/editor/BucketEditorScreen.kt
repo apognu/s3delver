@@ -213,22 +213,12 @@ private fun BucketFormFields(
       error = state.errors[FormField.Region],
     )
 
-    ListItem(
+    SwitchItem(
+      title = R.string.bucket_editor_path_style,
+      body = R.string.bucket_editor_path_style_body,
       checked = fields.pathStyle,
       onCheckedChange = { fields.pathStyle = it },
-      supportingContent = { Text(stringResource(R.string.bucket_editor_path_style_body)) },
-      trailingContent = { Switch(checked = fields.pathStyle, onCheckedChange = null) },
-      colors = ListItemDefaults.colors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        selectedContentColor = MaterialTheme.colorScheme.onSurface,
-        selectedSupportingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        selectedTrailingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-      ),
-      shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
-    ) {
-      Text(stringResource(R.string.bucket_editor_path_style))
-    }
+    )
 
     SectionHeader(R.string.bucket_editor_section_credentials)
 
@@ -305,6 +295,13 @@ private fun BucketFormFields(
       onKeyboardAction = { onSave() },
     )
 
+    SwitchItem(
+      title = R.string.bucket_editor_read_only,
+      body = R.string.bucket_editor_read_only_body,
+      checked = fields.readOnly,
+      onCheckedChange = { fields.readOnly = it },
+    )
+
     Spacer(Modifier.size(4.dp))
 
     DenseButton(
@@ -351,6 +348,27 @@ private fun BucketFormFields(
     }
 
     Spacer(Modifier.size(16.dp))
+  }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SwitchItem(title: Int, body: Int, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+  ListItem(
+    checked = checked,
+    onCheckedChange = onCheckedChange,
+    supportingContent = { Text(stringResource(body)) },
+    trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+    colors = ListItemDefaults.colors(
+      containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+      selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+      selectedContentColor = MaterialTheme.colorScheme.onSurface,
+      selectedSupportingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+      selectedTrailingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ),
+    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+  ) {
+    Text(stringResource(title))
   }
 }
 

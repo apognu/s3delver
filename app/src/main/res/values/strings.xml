@@ -18,6 +18,8 @@
     <string name="buckets_delete_body">Its connection settings and credentials will be removed from this device. Objects in the bucket are not affected.</string>
     <string name="buckets_delete_shared_body">It will be removed from this device. The other buckets sharing its settings are kept, and objects in the bucket are not affected.</string>
 
+    <string name="bucket_read_only">Read-only</string>
+
     <string name="bucket_editor_new_title">New bucket</string>
     <string name="bucket_editor_edit_title">Edit bucket</string>
     <string name="bucket_editor_duplicate_title">Duplicate bucket</string>
@@ -45,6 +47,8 @@
     <string name="bucket_editor_display_name">Display name</string>
     <string name="bucket_editor_display_name_multiple">Optional, titles the section listing these buckets</string>
     <string name="bucket_editor_display_name_supporting">Optional, defaults to the bucket name</string>
+    <string name="bucket_editor_read_only">Read-only</string>
+    <string name="bucket_editor_read_only_body">Prevent this app from uploading, moving or deleting anything</string>
     <string name="bucket_editor_test">Test connection</string>
     <string name="bucket_editor_testing">Connecting…</string>
     <string name="bucket_editor_test_success">Connection successful</string>
@@ -160,6 +164,7 @@
     <string name="error_name_reserved">This name is reserved</string>
     <string name="s3_error_already_exists">An item named “%1$s” already exists at the destination.</string>
     <string name="s3_error_move_into_itself">A folder cannot be moved into itself.</string>
+    <string name="s3_error_read_only">This bucket is set to read-only in the app.</string>
     <string name="s3_error_file_unreadable">The file to upload can no longer be read.</string>
     <string name="s3_error_file_unwritable">The destination file can no longer be written.</string>
 

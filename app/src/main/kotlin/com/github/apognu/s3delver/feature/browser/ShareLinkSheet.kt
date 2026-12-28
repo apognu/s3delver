@@ -98,6 +98,7 @@ private const val QR_DURATION = 350
 @Composable
 fun ShareLinkSheet(
   state: ShareLinkState,
+  canUpload: Boolean,
   onMethodChange: (PresignMethod) -> Unit,
   onExpiryChange: (Duration) -> Unit,
   onDismiss: () -> Unit,
@@ -108,6 +109,7 @@ fun ShareLinkSheet(
   ) {
     ShareLinkContent(
       state = state,
+      canUpload = canUpload,
       onMethodChange = onMethodChange,
       onExpiryChange = onExpiryChange,
     )
@@ -117,6 +119,7 @@ fun ShareLinkSheet(
 @Composable
 fun ShareLinkContent(
   state: ShareLinkState,
+  canUpload: Boolean,
   onMethodChange: (PresignMethod) -> Unit,
   onExpiryChange: (Duration) -> Unit,
 ) {
@@ -168,7 +171,7 @@ fun ShareLinkContent(
         }
       }
 
-      if (state.existing) {
+      if (state.existing && canUpload) {
         MethodToggle(method = state.method, onMethodChange = onMethodChange)
       }
 
@@ -443,6 +446,7 @@ private fun ShareLinkPreview() {
   S3DelverTheme(dynamicColor = false) {
     Surface {
       ShareLinkContent(
+        canUpload = true,
         state = ShareLinkState(
           path = "warehouse/cover.png",
           existing = true,

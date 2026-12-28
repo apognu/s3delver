@@ -55,6 +55,7 @@ enum class BrowserDialog { Delete, Rename, Move, NewFolder, UploadLink }
 fun SelectionTopBar(
   count: Int,
   canRename: Boolean,
+  readOnly: Boolean,
   onClear: () -> Unit,
   onSelectAll: () -> Unit,
   onRename: () -> Unit,
@@ -74,7 +75,7 @@ fun SelectionTopBar(
         Icon(Icons.Rounded.SelectAll, contentDescription = stringResource(R.string.browser_select_all))
       }
 
-      if (canRename) {
+      if (canRename && !readOnly) {
         IconButton(onClick = onRename) {
           Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = stringResource(R.string.browser_rename))
         }
@@ -84,12 +85,14 @@ fun SelectionTopBar(
         Icon(Icons.Rounded.Download, contentDescription = stringResource(R.string.browser_download))
       }
 
-      IconButton(onClick = onMove) {
-        Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = stringResource(R.string.browser_move))
-      }
+      if (!readOnly) {
+        IconButton(onClick = onMove) {
+          Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = stringResource(R.string.browser_move))
+        }
 
-      IconButton(onClick = onDelete) {
-        Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_delete))
+        IconButton(onClick = onDelete) {
+          Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_delete))
+        }
       }
     },
     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),

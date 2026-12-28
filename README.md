@@ -34,6 +34,7 @@ The screenshots use made-up data served by a local test server.
 - Configure as many buckets as you want, each with its own endpoint, region, credentials, path-style toggle and optional root prefix.
 - List the buckets your credentials can see with **Discover**, and check the settings with **Test connection** before saving. Errors are spelled out: wrong keys, unknown bucket, unreachable host, TLS problems.
 - Several buckets can share one configuration. They show up as separate entries, grouped under a section named after the configuration, and you edit them all from a single form.
+- Buckets can be made read-only, so that nothing in them is uploaded, moved or deleted by accident.
 - Secret keys are encrypted with a key held in the Android Keystore, and the database is excluded from cloud backups and device transfers.
 
 ### Browsing

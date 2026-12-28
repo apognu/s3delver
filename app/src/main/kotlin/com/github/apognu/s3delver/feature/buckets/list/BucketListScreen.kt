@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapVert
@@ -281,7 +283,18 @@ private fun BucketItem(
       }
     },
   ) {
-    Text(bucket.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      Text(bucket.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+
+      if (bucket.readOnly) {
+        Icon(
+          imageVector = Icons.Rounded.Lock,
+          contentDescription = stringResource(R.string.bucket_read_only),
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.size(16.dp),
+        )
+      }
+    }
   }
 }
 
@@ -361,7 +374,7 @@ private fun BucketListPreview() {
           Bucket(1, "Photos", connection, "photos", ""),
           Bucket(2, "Archives", connection, "backups", "", configId = 2, shared = true),
           Bucket(4, "Archives", connection, "logs", "", configId = 2, shared = true),
-          Bucket(3, "Website", connection.copy(endpoint = "https://s3.fr-par.scw.cloud"), "www-assets", "public/", configId = 3),
+          Bucket(3, "Website", connection.copy(endpoint = "https://s3.fr-par.scw.cloud"), "www-assets", "public/", configId = 3, readOnly = true),
         ),
       ),
       onAddBucket = {},

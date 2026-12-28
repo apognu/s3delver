@@ -76,6 +76,8 @@ class ObjectOperations @Inject constructor(
   }
 
   suspend fun createFolder(bucket: Bucket, path: String): S3Result<Unit> = s3Call {
+    bucket.requireWritable()
+
     if (lookup.exists(bucket, path)) {
       throw S3FailureException(S3Failure.AlreadyExists(ObjectPath.name(path)))
     }
@@ -101,6 +103,8 @@ class ObjectOperations @Inject constructor(
 
   // Failed or cancelled operations may still have changed part of the bucket.
   private fun changing(bucket: Bucket, block: suspend FlowCollector<OperationProgress>.() -> Unit) = flow {
+    bucket.requireWritable()
+
     try {
       block()
     } finally {

@@ -47,6 +47,10 @@ class ObjectPresigner @Inject constructor(
   private val clients: S3ClientFactory,
 ) {
   suspend fun presign(bucket: Bucket, path: String, method: PresignMethod, expiry: Duration): S3Result<String> = s3Call {
+    if (method == PresignMethod.Put) {
+      bucket.requireWritable()
+    }
+
     val client = clients.client(bucket.connection)
     val key = bucket.rootPrefix + path
 

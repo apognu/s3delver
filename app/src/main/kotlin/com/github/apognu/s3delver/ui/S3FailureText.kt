@@ -20,6 +20,7 @@ fun S3Failure.message(resources: Resources): String = when (this) {
   S3Failure.Tls -> resources.getString(R.string.s3_error_tls)
   is S3Failure.AlreadyExists -> resources.getString(R.string.s3_error_already_exists, name)
   S3Failure.MoveIntoItself -> resources.getString(R.string.s3_error_move_into_itself)
+  S3Failure.ReadOnly -> resources.getString(R.string.s3_error_read_only)
   S3Failure.FileUnreadable -> resources.getString(R.string.s3_error_file_unreadable)
   S3Failure.FileUnwritable -> resources.getString(R.string.s3_error_file_unwritable)
   is S3Failure.Other -> message?.let { resources.getString(R.string.s3_error_other, it) } ?: resources.getString(R.string.s3_error_unknown)

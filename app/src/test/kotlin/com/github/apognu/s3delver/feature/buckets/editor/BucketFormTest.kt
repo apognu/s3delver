@@ -45,13 +45,14 @@ class BucketFormTest {
 
   @Test
   fun `converts to a normalized bucket`() {
-    val bucket = valid.copy(displayName = "  ", rootPrefix = "/archive", accessKey = " key ").toBuckets().single()
+    val bucket = valid.copy(displayName = "  ", rootPrefix = "/archive", accessKey = " key ", readOnly = true).toBuckets().single()
 
     assertEquals("photos", bucket.title)
     assertEquals(null, bucket.label)
     assertEquals("https://s3.dev.lan:7070", bucket.connection.endpoint)
     assertEquals("key", bucket.connection.accessKey)
     assertEquals("archive/", bucket.rootPrefix)
+    assertTrue(bucket.readOnly)
     assertEquals(listOf(bucket), listOf(bucket).toForm()?.toBuckets())
   }
 

@@ -224,6 +224,7 @@ private fun BucketList(buckets: List<Bucket>, bottomPadding: Dp, onSelect: (Buck
     itemsIndexed(buckets, key = { _, bucket -> bucket.id }) { index, bucket ->
       ListItem(
         onClick = { onSelect(bucket) },
+        enabled = !bucket.readOnly,
         shapes = ListItemDefaults.segmentedShapes(index, buckets.size),
         colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         leadingContent = {
@@ -239,7 +240,11 @@ private fun BucketList(buckets: List<Bucket>, bottomPadding: Dp, onSelect: (Buck
         },
         supportingContent = {
           Text(
-            text = "${bucket.name} · ${Endpoint.host(bucket.connection.endpoint)}",
+            text = listOfNotNull(
+              bucket.name,
+              Endpoint.host(bucket.connection.endpoint),
+              stringResource(R.string.bucket_read_only).takeIf { bucket.readOnly },
+            ).joinToString(" · "),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )

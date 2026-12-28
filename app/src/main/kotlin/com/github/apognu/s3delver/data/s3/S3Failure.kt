@@ -24,6 +24,7 @@ sealed interface S3Failure {
   @Serializable data object Tls : S3Failure
   @Serializable data class AlreadyExists(val name: String) : S3Failure
   @Serializable data object MoveIntoItself : S3Failure
+  @Serializable data object ReadOnly : S3Failure
   @Serializable data object FileUnreadable : S3Failure
   @Serializable data object FileUnwritable : S3Failure
   @Serializable data class Other(val message: String?) : S3Failure
